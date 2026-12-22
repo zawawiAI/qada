@@ -1,13 +1,13 @@
-const SHELL = "qada-shell-v14";
+const SHELL = "qada-shell-v15";
 const DATA = "qada-data-v3";
 const PRECACHE = [
   "./",
   "./index.html",
   "./css/app.css?v=9",
-  "./js/app.js?v=13",
-  "./js/store.js?v=2",
-  "./js/catalog.js?v=7",
-  "./js/prayer.js",
+  "./js/app.js?v=14",
+  "./js/store.js?v=3",
+  "./js/catalog.js?v=8",
+  "./js/prayer.js?v=2",
   "./js/hijri.js",
   "./js/quran.js?v=7",
   "./vendor/adhan.js",
@@ -31,6 +31,7 @@ const OFFLINE_QURAN = [
   "./data/offline/japanese.json",
   "./data/offline/tamil.json",
   "./data/offline/mandarin.json",
+  "./data/jakim-zones.json",
 ];
 
 self.addEventListener("install", (event) => {
@@ -95,7 +96,7 @@ async function cacheFirst(request) {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.hostname === "api.quran.com" || url.hostname === "verses.quran.com") {
+  if (url.hostname === "api.quran.com" || url.hostname === "verses.quran.com" || url.hostname === "www.e-solat.gov.my") {
     event.respondWith(cacheFirst(event.request));
     return;
   }
@@ -105,6 +106,7 @@ self.addEventListener("fetch", (event) => {
   const saved = url.pathname.startsWith(`${scopePath}audio/`)
     || url.pathname.startsWith(`${scopePath}fonts/`)
     || url.pathname.startsWith(`${scopePath}icons/`)
-    || url.pathname.startsWith(`${scopePath}data/offline/`);
+    || url.pathname.startsWith(`${scopePath}data/offline/`)
+    || url.pathname.endsWith("/data/jakim-zones.json");
   event.respondWith(saved ? cacheFirst(event.request) : networkFirst(event.request));
 });

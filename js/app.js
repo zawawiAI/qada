@@ -1,20 +1,22 @@
 import {
   DUA_CATEGORIES,
   MADHABS,
-  METHODS,
   OBLIGATIONS,
   PRAYERS,
   TRANSLATIONS,
   VOICES,
+  city,
+  countryCode,
   dhikrPack,
   obligation,
+  prayerAuthority,
   searchCities,
-} from "./catalog.js?v=7";
-import { DHIKR_PACKS } from "./catalog.js?v=7";
+} from "./catalog.js?v=8";
+import { DHIKR_PACKS } from "./catalog.js?v=8";
 import { formatGregorian, formatHijri, formatHijriArabic, hijriParts, isRamadan, upcomingEvents } from "./hijri.js";
-import { activePlace, formatRemain, formatTime, prayerSchedule } from "./prayer.js";
+import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=2";
 import { surahList, surahText, tajweedHtml } from "./quran.js?v=7";
-import { dayKeyFromDate, store } from "./store.js?v=2";
+import { dayKeyFromDate, store } from "./store.js?v=3";
 
 const ui = {
   menu: false,
@@ -154,7 +156,7 @@ function athanCard(schedule) {
   const place = schedule?.place;
   const next = schedule?.next;
   const body = next
-    ? `<div class="split"><div><p class="next-name">Next · ${esc(next.name)}</p><p class="next-time">${esc(formatTime(next.time))}</p></div><span class="countdown" data-countdown="${next.time.getTime()}">${esc(formatRemain(next.time - Date.now()))}</span></div>`
+    ? `<div class="split"><div><p class="next-name">Next · ${esc(next.name)}</p><p class="next-time">${esc(formatTime(next.time, schedule.place?.timeZone))}</p></div><span class="countdown" data-countdown="${next.time.getTime()}">${esc(formatRemain(next.time - Date.now()))}</span></div>`
     : `<p class="subtle">${esc(ui.geoError || "Tap to set a location")}</p>`;
   return `<button type="button" class="card athan-card" data-action="nav" data-id="athan">
     <span class="card-top"><span><p class="kicker">Athan</p><h2>${esc(place?.name || "Set location")}</h2><p class="subtle">${esc(place?.subtitle || "Prayer times")}</p></span><span class="chev">›</span></span>
@@ -192,15 +194,15 @@ function pageAthan() {
       <button type="button" class="choice ${settings.source === "city" ? "on" : ""}" data-action="source" data-id="city">Choose city</button>
     </div>
     <p class="subtle">${esc(place ? place.name : ui.geoError || "Allow location, or choose a city.")}</p>
+    ${schedule ? `<p class="subtle">Prayer times follow ${esc(schedule.authority)}.</p>` : ""}
     ${settings.source === "city" ? `<input class="search" data-input="city" placeholder="Search cities" value="${esc(ui.cityQuery)}"><div id="city-results">${ui.cityQuery.trim() ? cityResults(ui.cityQuery) : ""}</div>` : ""}
-    <label class="field">Calculation method<select data-change="method">${METHODS.map((method) => `<option value="${method.id}" ${settings.method === method.id ? "selected" : ""}>${esc(method.title)}</option>`).join("")}</select></label>
-    <label class="field">Asr madhab<select data-change="madhab">${MADHABS.map((madhab) => `<option value="${madhab.id}" ${settings.madhab === madhab.id ? "selected" : ""}>${esc(madhab.title)}</option>`).join("")}</select></label>
+    <label class="field">Asr madhab<select data-change="madhab">${MADHABS.map((madhab) => `<option value="${madhab.id}" ${(settings.madhabManual ? settings.madhab : prayerAuthority(resolveCountry(settings)).madhab) === madhab.id ? "selected" : ""}>${esc(madhab.title)}</option>`).join("")}</select></label>
     <label class="field">Athan voice<select data-change="voice">${VOICES.map((voice) => `<option value="${voice.id}" ${settings.voice === voice.id ? "selected" : ""}>${esc(voice.title)}</option>`).join("")}</select></label>
     <p class="subtle">${esc(VOICES.find((voice) => voice.id === settings.voice)?.subtitle || "")}</p>
     <button type="button" class="primary" data-action="play-athan"><span>Play athan</span></button>
     <label class="checkline"><span>Play athan while Qada' is open</span><input type="checkbox" data-change="reminders" ${settings.reminders ? "checked" : ""}></label>
     <p class="note">iPad cannot schedule athan alerts after you leave a website. With this on, Qada' plays the athan when a prayer time arrives while the app is open.</p>
-    ${schedule ? schedule.entries.map((entry) => `<div class="time-row ${entry.isNext ? "next" : ""}"><span>${esc(entry.name)} <span class="subtle">${esc(entry.arabic)}</span></span><span class="when">${esc(formatTime(entry.time))}${entry.isCurrent ? " · now" : ""}</span></div>`).join("") : `<p class="subtle">Set a location to calculate prayer times.</p>`}
+    ${schedule ? schedule.entries.map((entry) => `<div class="time-row ${entry.isNext ? "next" : ""}"><span>${esc(entry.name)} <span class="subtle">${esc(entry.arabic)}</span></span><span class="when">${esc(formatTime(entry.time, schedule.place?.timeZone))}${entry.isCurrent ? " · now" : ""}</span></div>`).join("") : `<p class="subtle">Set a location to calculate prayer times.</p>`}
   </div>`;
 }
 
@@ -685,8 +687,19 @@ function onClick(event) {
     return render();
   }
   if (action === "pick-city") {
-    store.updateSettings({ source: "city", cityId: id });
+    const selected = city(id);
+    const code = countryCode(selected?.country);
+    const authority = prayerAuthority(code);
+    store.updateSettings({
+      source: "city",
+      cityId: id,
+      country: selected?.country || null,
+      countryCode: code || null,
+      method: authority.method,
+      madhab: store.settings.madhabManual ? store.settings.madhab : authority.madhab,
+    });
     ui.cityQuery = "";
+    refreshOfficialTimes(store.settings).then(() => softRefresh()).catch(() => {});
     return render();
   }
   if (action === "play-athan") return playAthan();
@@ -743,8 +756,7 @@ function onChange(event) {
   const el = event.target.closest("[data-change]");
   if (!el) return;
   const kind = el.dataset.change;
-  if (kind === "method") store.updateSettings({ method: el.value });
-  if (kind === "madhab") store.updateSettings({ madhab: el.value });
+  if (kind === "madhab") store.updateSettings({ madhab: el.value, madhabManual: true });
   if (kind === "voice") store.updateSettings({ voice: el.value });
   if (kind === "translation") store.updateSettings({ translation: el.value });
   if (kind === "reminders") store.updateSettings({ reminders: el.checked });
@@ -810,6 +822,7 @@ function refreshGps() {
     store.updateSettings({ lat: pos.coords.latitude, lon: pos.coords.longitude });
     ui.geoError = "";
     resolvePlace(pos.coords.latitude, pos.coords.longitude);
+    refreshOfficialTimes(store.settings).then(() => softRefresh()).catch(() => {});
     softRefresh();
   }, (error) => {
     ui.geoError = error.code === 1 ? "Location permission is off. Choose a city instead." : "Could not read your location.";
@@ -826,7 +839,18 @@ async function resolvePlace(lat, lon) {
     const data = await response.json();
     const address = data.address || {};
     const name = address.city || address.town || address.village || address.suburb || address.state;
-    if (name) store.updateSettings({ placeName: name });
+    const code = countryCode(address.country_code || address.country);
+    const authority = prayerAuthority(code);
+    const partial = {};
+    if (name) partial.placeName = name;
+    if (address.country) partial.country = address.country;
+    if (code) {
+      partial.countryCode = code;
+      partial.method = authority.method;
+      if (!store.settings.madhabManual) partial.madhab = authority.madhab;
+    }
+    if (Object.keys(partial).length) store.updateSettings(partial);
+    await refreshOfficialTimes(store.settings);
     softRefresh();
   } catch {
     /* Coordinates still calculate prayer times. */
@@ -879,7 +903,7 @@ function maybeFireAthan() {
       firedKey = key;
       playAthan();
       if (Notification.permission === "granted") {
-        new Notification(`${entry.name} athan`, { body: formatTime(entry.time), icon: "./icons/icon-192.png" });
+        new Notification(`${entry.name} athan`, { body: formatTime(entry.time, schedule.place?.timeZone), icon: "./icons/icon-192.png" });
       }
     }
   }
@@ -1077,6 +1101,7 @@ async function boot() {
   await applyBackground();
   render();
   if (store.settings.source === "gps") refreshGps();
+  else refreshOfficialTimes(store.settings).then(() => softRefresh()).catch(() => {});
   setInterval(tick, 1000);
 }
 

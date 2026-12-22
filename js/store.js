@@ -1,4 +1,4 @@
-import { OBLIGATIONS, PRAYERS } from "./catalog.js?v=7";
+import { OBLIGATIONS, PRAYERS } from "./catalog.js?v=8";
 
 const SNAP_KEY = "qada.pwa.snapshot.v1";
 const SETTINGS_KEY = "qada.pwa.settings.v1";
@@ -24,8 +24,11 @@ function defaultSettings() {
     lat: null,
     lon: null,
     placeName: null,
-    method: "Singapore",
+    country: null,
+    countryCode: null,
+    method: "JAKIM",
     madhab: "Shafi",
+    madhabManual: false,
     voice: "alafasy",
     reminders: false,
     translation: "english",
