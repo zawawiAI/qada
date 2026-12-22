@@ -1041,7 +1041,18 @@ function tick() {
   maybeFireAthan();
 }
 
+function lockViewport() {
+  const block = (event) => event.preventDefault();
+  document.addEventListener("gesturestart", block, { passive: false });
+  document.addEventListener("gesturechange", block, { passive: false });
+  document.addEventListener("gestureend", block, { passive: false });
+  document.addEventListener("touchmove", (event) => {
+    if (event.touches.length > 1) event.preventDefault();
+  }, { passive: false });
+}
+
 async function boot() {
+  lockViewport();
   if (!location.hash) history.replaceState({ qada: true }, "", "#/");
   app.addEventListener("click", onClick);
   app.addEventListener("change", onChange);
