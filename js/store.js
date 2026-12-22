@@ -33,6 +33,7 @@ function defaultSettings() {
     reminders: false,
     translation: "english",
     dimming: 0.45,
+    theme: "system",
     dhikrPack: "morning",
     duaCategory: "morning",
   };

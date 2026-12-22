@@ -20,8 +20,20 @@
   --shadow: 0 10px 30px rgba(31, 46, 41, 0.06);
 }
 
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #000000;
+  --ink: #f5f5f5;
+  --moss: #73b89e;
+  --sage: #8cb39e;
+  --gold: #d9b366;
+  --parchment: #1c1c1c;
+  --soft-red: #e6736b;
+  --shadow: none;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  html:not([data-theme="light"]):not([data-theme="dark"]) {
     color-scheme: dark;
     --canvas: #000000;
     --ink: #f5f5f5;
@@ -439,14 +451,25 @@ button:disabled { cursor: default; }
 .tj.idgham_wo_ghunnah, .tj.idgham_mutajanisayn, .tj.idgham_mutaqaribayn { color: #169200; }
 .tj.idgham_shafawi { color: #58b800; }
 .tj.iqlab { color: #26bffd; }
+html[data-theme="dark"] .tj.madda_permissible { color: #8d9bff; }
+html[data-theme="dark"] .tj.madda_obligatory { color: #9aafff; }
+html[data-theme="dark"] .tj.madda_necessary { color: #b7c4ff; }
+html[data-theme="dark"] .tj.ikhafa { color: #e08cf0; }
+html[data-theme="dark"] .tj.idgham_ghunnah { color: #3ddec0; }
+html[data-theme="dark"] .tj.idgham_wo_ghunnah,
+html[data-theme="dark"] .tj.idgham_mutajanisayn,
+html[data-theme="dark"] .tj.idgham_mutaqaribayn { color: #46d15a; }
+html[data-theme="dark"] .tj.idgham_shafawi { color: #8be04a; }
 @media (prefers-color-scheme: dark) {
-  .tj.madda_permissible { color: #8d9bff; }
-  .tj.madda_obligatory { color: #9aafff; }
-  .tj.madda_necessary { color: #b7c4ff; }
-  .tj.ikhafa { color: #e08cf0; }
-  .tj.idgham_ghunnah { color: #3ddec0; }
-  .tj.idgham_wo_ghunnah, .tj.idgham_mutajanisayn, .tj.idgham_mutaqaribayn { color: #46d15a; }
-  .tj.idgham_shafawi { color: #8be04a; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_permissible { color: #8d9bff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory { color: #9aafff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_necessary { color: #b7c4ff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.ikhafa { color: #e08cf0; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_ghunnah { color: #3ddec0; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_wo_ghunnah,
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_mutajanisayn,
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_mutaqaribayn { color: #46d15a; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_shafawi { color: #8be04a; }
 }
 .ayah-play {
   border: 0;

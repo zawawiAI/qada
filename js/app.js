@@ -16,7 +16,7 @@ import { DHIKR_PACKS } from "./catalog.js?v=8";
 import { formatGregorian, formatHijri, formatHijriArabic, hijriParts, isRamadan, upcomingEvents } from "./hijri.js";
 import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=2";
 import { surahList, surahText, tajweedHtml } from "./quran.js?v=7";
-import { dayKeyFromDate, store } from "./store.js?v=3";
+import { dayKeyFromDate, store } from "./store.js?v=4";
 
 const ui = {
   menu: false,
@@ -100,6 +100,7 @@ function view(route) {
     case "history": return pageHistory();
     case "adjust": return pageAdjust(route.parts[1]);
     case "background": return pageBackground();
+    case "appearance": return pageAppearance();
     default: return pageHome();
   }
 }
@@ -461,6 +462,18 @@ function pageBackground() {
   </div>`;
 }
 
+function pageAppearance() {
+  const theme = store.settings.theme || "system";
+  return `${topbar("Appearance")}<div class="wrap stack">
+    <p class="subtle">Choose how Qada' looks on this device.</p>
+    <div class="choice-row">
+      <button type="button" class="choice ${theme === "light" ? "on" : ""}" data-action="theme" data-id="light">Light</button>
+      <button type="button" class="choice ${theme === "dark" ? "on" : ""}" data-action="theme" data-id="dark">Dark</button>
+      <button type="button" class="choice ${theme === "system" ? "on" : ""}" data-action="theme" data-id="system">Match device</button>
+    </div>
+  </div>`;
+}
+
 function overlays() {
   if (!ui.menu && !ui.reset) return "";
   if (ui.reset) {
@@ -476,6 +489,7 @@ function overlays() {
     ["zakat", "Zakat"],
     ["qibla", "Qiblah"],
     ["mosque", "Nearest mosque"],
+    ["appearance", "Appearance"],
     ["background", "Background photo"],
     ["add", "Add days in bulk"],
     ["history", "History"],
@@ -748,6 +762,11 @@ function onClick(event) {
   }
   if (action === "zakat-basis") { ui.zakat.basis = id; return render(); }
   if (action === "start-qibla") return startQibla();
+  if (action === "theme") {
+    store.updateSettings({ theme: id });
+    applyTheme();
+    return render();
+  }
   if (action === "clear-bg") return clearBackground();
   if (action === "export") return exportBackup();
 }
@@ -964,6 +983,22 @@ function openBgDb() {
   });
 }
 
+function resolvedTheme() {
+  const theme = store.settings.theme || "system";
+  if (theme === "light" || theme === "dark") return theme;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyTheme() {
+  const theme = store.settings.theme || "system";
+  document.documentElement.dataset.theme = theme;
+  const dark = resolvedTheme() === "dark";
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.content = dark ? "#000000" : "#ffffff";
+    meta.removeAttribute("media");
+  }
+}
+
 async function applyBackground() {
   const db = await openBgDb();
   const blob = await new Promise((resolve) => {
@@ -1098,6 +1133,10 @@ async function boot() {
     else document.getElementById("now-playing").hidden = true;
   });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+  applyTheme();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if ((store.settings.theme || "system") === "system") applyTheme();
+  });
   await applyBackground();
   render();
   if (store.settings.source === "gps") refreshGps();
