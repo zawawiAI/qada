@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Qada'",
+  "short_name": "Qada'",
+  "description": "Track qada' prayers and fasts, athan times, Quran, qiblah, and daily worship.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#2e6152",
+  "icons": [
+    { "src": "./icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
