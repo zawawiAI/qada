@@ -1,23 +1,41 @@
 const LANG = { english: 20, malay: 39, japanese: 218, tamil: 50, mandarin: 56 };
 const memory = new Map();
+const packs = new Map();
 
 export async function surahList() {
-  return load("qada.quran.chapters.v3", async () => {
-    const data = await quranFetch("/chapters?language=en");
-    return (data.chapters || []).map((chapter) => ({
-      surahNo: chapter.id,
-      name: chapter.name_simple,
-      nameAr: chapter.name_arabic,
-      meaning: chapter.translated_name?.name || "",
-      type: chapter.revelation_place === "madinah" ? "Madinah" : "Makkah",
-      verseCount: chapter.verses_count,
-    }));
+  return load("chapters", async () => {
+    try {
+      return await readPack("chapters");
+    } catch {
+      const data = await quranFetch("/chapters?language=en");
+      return (data.chapters || []).map((chapter) => ({
+        surahNo: chapter.id,
+        name: chapter.name_simple,
+        nameAr: chapter.name_arabic,
+        meaning: chapter.translated_name?.name || "",
+        type: chapter.revelation_place === "madinah" ? "Madinah" : "Makkah",
+        verseCount: chapter.verses_count,
+      }));
+    }
   });
 }
 
 export async function surahText(number, lang) {
   const language = LANG[lang] ? lang : "english";
-  return load(`qada.quran.surah.${number}.${language}.v3`, () => loadSurah(number, LANG[language]));
+  return load(`surah.${number}.${language}`, async () => {
+    if (navigator.onLine) {
+      try {
+        const remote = await Promise.race([
+          loadRemoteSurah(number, LANG[language]),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
+        ]);
+        if (remote.length) return remote;
+      } catch {
+        /* Use the bundled Quran when Quran.com cannot be reached. */
+      }
+    }
+    return loadLocalSurah(number, language);
+  });
 }
 
 const TAJWEED = new Set([
@@ -77,7 +95,23 @@ function escapeText(value) {
   }[ch]));
 }
 
-async function loadSurah(number, resource) {
+async function loadLocalSurah(number, language) {
+  const [arabic, translation] = await Promise.all([
+    readPack("arabic"),
+    readPack(language),
+  ]);
+  const ayat = arabic[String(number)] || [];
+  const lines = translation[String(number)] || [];
+  if (!ayat.length) throw new Error("Could not read this surah.");
+  return ayat.map((ar, index) => ({
+    n: index + 1,
+    ar,
+    tr: lines[index] || "",
+    audio: "",
+  }));
+}
+
+async function loadRemoteSurah(number, resource) {
   const [text, audio] = await Promise.all([
     quranFetch(`/verses/by_chapter/${number}?words=false&translations=${resource}&fields=text_uthmani_tajweed&per_page=300`),
     quranFetch(`/recitations/7/by_chapter/${number}?per_page=300`).catch(() => ({ audio_files: [] })),
@@ -94,6 +128,15 @@ async function loadSurah(number, resource) {
     tr: stripHtml(verse.translations?.[0]?.text || ""),
     audio: audioByVerse.get(verse.verse_number) || "",
   }));
+}
+
+async function readPack(name) {
+  if (packs.has(name)) return packs.get(name);
+  const response = await fetch(`./data/offline/${name}.json`);
+  if (!response.ok) throw new Error("Could not read the saved Quran.");
+  const data = await response.json();
+  packs.set(name, data);
+  return data;
 }
 
 async function quranFetch(path) {
@@ -116,31 +159,8 @@ function stripHtml(value) {
 
 async function load(key, loader) {
   if (memory.has(key)) return memory.get(key);
-  const cached = readCache(key);
-  if (cached) {
-    memory.set(key, cached);
-    return cached;
-  }
   const data = await loader();
   if (!Array.isArray(data)) throw new Error("Could not read this surah.");
   memory.set(key, data);
-  writeCache(key, data);
   return data;
-}
-
-function readCache(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeCache(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* Opened surahs stay in memory for this visit when storage is full. */
-  }
 }

@@ -1,15 +1,15 @@
-const SHELL = "qada-shell-v12";
-const DATA = "qada-data-v1";
+const SHELL = "qada-shell-v14";
+const DATA = "qada-data-v3";
 const PRECACHE = [
   "./",
   "./index.html",
   "./css/app.css?v=9",
-  "./js/app.js?v=12",
+  "./js/app.js?v=13",
   "./js/store.js?v=2",
   "./js/catalog.js?v=7",
   "./js/prayer.js",
   "./js/hijri.js",
-  "./js/quran.js?v=6",
+  "./js/quran.js?v=7",
   "./vendor/adhan.js",
   "./manifest.webmanifest",
   "./icons/apple-touch-icon.png?v=2",
@@ -23,9 +23,23 @@ const PRECACHE = [
   "./audio/athan_alafasy.m4a",
   "./audio/athan_abdulbasit.m4a",
 ];
+const OFFLINE_QURAN = [
+  "./data/offline/chapters.json",
+  "./data/offline/arabic.json",
+  "./data/offline/english.json",
+  "./data/offline/malay.json",
+  "./data/offline/japanese.json",
+  "./data/offline/tamil.json",
+  "./data/offline/mandarin.json",
+];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(PRECACHE)));
+  event.waitUntil((async () => {
+    const shell = await caches.open(SHELL);
+    const data = await caches.open(DATA);
+    await shell.addAll(PRECACHE);
+    await data.addAll(OFFLINE_QURAN);
+  })());
   self.skipWaiting();
 });
 
@@ -36,6 +50,14 @@ self.addEventListener("activate", (event) => {
     ).then(() => self.clients.claim())
   );
 });
+
+async function matchSaved(request) {
+  const data = await caches.open(DATA);
+  const fromData = await data.match(request);
+  if (fromData) return fromData;
+  const shell = await caches.open(SHELL);
+  return shell.match(request);
+}
 
 async function networkFirst(request) {
   const cache = await caches.open(SHELL);
@@ -54,12 +76,20 @@ async function networkFirst(request) {
 }
 
 async function cacheFirst(request) {
-  const cache = await caches.open(DATA);
-  const cached = await cache.match(request);
+  const cached = await matchSaved(request);
   if (cached) return cached;
-  const response = await fetch(request);
-  if (response.ok || response.type === "opaque") cache.put(request, response.clone());
-  return response;
+  try {
+    const response = await fetch(request);
+    if (response.ok || response.type === "opaque") {
+      const cache = await caches.open(DATA);
+      cache.put(request, response.clone());
+    }
+    return response;
+  } catch (error) {
+    const fallback = await caches.match(request);
+    if (fallback) return fallback;
+    throw error;
+  }
 }
 
 self.addEventListener("fetch", (event) => {
@@ -72,6 +102,9 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   const scopePath = new URL("./", self.location).pathname;
   if (url.pathname.startsWith(`${scopePath}api/`)) return;
-  const saved = url.pathname.startsWith(`${scopePath}audio/`) || url.pathname.startsWith(`${scopePath}fonts/`) || url.pathname.startsWith(`${scopePath}icons/`);
+  const saved = url.pathname.startsWith(`${scopePath}audio/`)
+    || url.pathname.startsWith(`${scopePath}fonts/`)
+    || url.pathname.startsWith(`${scopePath}icons/`)
+    || url.pathname.startsWith(`${scopePath}data/offline/`);
   event.respondWith(saved ? cacheFirst(event.request) : networkFirst(event.request));
 });

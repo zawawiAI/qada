@@ -13,7 +13,7 @@ import {
 import { DHIKR_PACKS } from "./catalog.js?v=7";
 import { formatGregorian, formatHijri, formatHijriArabic, hijriParts, isRamadan, upcomingEvents } from "./hijri.js";
 import { activePlace, formatRemain, formatTime, prayerSchedule } from "./prayer.js";
-import { surahList, surahText, tajweedHtml } from "./quran.js?v=6";
+import { surahList, surahText, tajweedHtml } from "./quran.js?v=7";
 import { dayKeyFromDate, store } from "./store.js?v=2";
 
 const ui = {
@@ -520,8 +520,10 @@ async function fillSurah(number, ayah = 0) {
     const credit = TRANSLATIONS.find((item) => item.id === store.settings.translation);
     const title = document.querySelector(".topbar h1");
     if (title) title.textContent = info?.name || "Surah";
+    const hasTajweed = verses.some((verse) => String(verse.ar).includes("<tajweed"));
+    const hasAudio = verses.some((verse) => verse.audio);
     currentVerses = verses;
-    box.innerHTML = `${surahHero(info, number)}<p class="subtle surah-credit">${esc(credit?.credit || "")} · Quran.com</p><p class="tajweed-key"><span class="tj slnt">Silent</span><span class="tj madda_normal">Madd</span><span class="tj ghunnah">Ghunnah</span><span class="tj ikhafa">Ikhfa</span><span class="tj idgham_ghunnah">Idgham</span><span class="tj iqlab">Iqlab</span><span class="tj qalaqah">Qalqalah</span></p><p class="surah-play"><button type="button" class="ayah-play" data-action="play-surah">Play surah</button></p>${verses.map((verse) => ayahCard(verse, number)).join("")}`;
+    box.innerHTML = `${surahHero(info, number)}<p class="subtle surah-credit">${esc(hasTajweed ? (credit?.credit || "") : `${credit?.title || "Translation"} · saved on this device`)}</p>${hasTajweed ? `<p class="tajweed-key"><span class="tj slnt">Silent</span><span class="tj madda_normal">Madd</span><span class="tj ghunnah">Ghunnah</span><span class="tj ikhafa">Ikhfa</span><span class="tj idgham_ghunnah">Idgham</span><span class="tj iqlab">Iqlab</span><span class="tj qalaqah">Qalqalah</span></p>` : ""}${hasAudio ? `<p class="surah-play"><button type="button" class="ayah-play" data-action="play-surah">Play surah</button></p>` : ""}${verses.map((verse) => ayahCard(verse, number)).join("")}`;
     if (ayah) document.getElementById(`ayah-${ayah}`)?.scrollIntoView({ block: "center" });
   } catch (error) {
     box.innerHTML = `<p class="subtle">${esc(error.message)}</p>`;
