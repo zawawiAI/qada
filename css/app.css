@@ -189,15 +189,23 @@ button:disabled { cursor: default; }
   letter-spacing: 1.2px;
 }
 .stat strong { font-family: var(--serif); font-size: 22px; font-weight: 600; }
-.obligation { margin-top: 10px; }
+.obligation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5ch 88px;
+  align-items: center;
+  column-gap: 12px;
+  margin-top: 10px;
+}
 .obligation.fast { border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
 .name { margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 600; }
 .arabic-name { margin: 2px 0 0; color: var(--sage); font-family: var(--serif); }
 .count {
-  min-width: 44px;
+  min-width: 5ch;
   text-align: right;
   font-family: var(--serif);
   font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  justify-self: end;
 }
 .count.zero { color: color-mix(in srgb, var(--sage) 55%, transparent); }
 .count.pulse { animation: pop 0.28s ease; }
@@ -212,7 +220,7 @@ button:disabled { cursor: default; }
   font-weight: 700;
 }
 .check.on { background: var(--moss); color: var(--parchment); }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; gap: 8px; justify-self: end; }
 .primary, .ghost, .choice, .day, .chip, .menu-row, .nudge button, .stepper button {
   border: 0;
 }
