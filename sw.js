@@ -1,9 +1,9 @@
-const SHELL = "qada-shell-v17";
+const SHELL = "qada-shell-v18";
 const DATA = "qada-data-v3";
 const PRECACHE = [
   "./",
   "./index.html",
-  "./css/app.css?v=11",
+  "./css/app.css?v=12",
   "./js/app.js?v=15",
   "./js/store.js?v=4",
   "./js/catalog.js?v=8",
