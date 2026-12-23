@@ -120,7 +120,15 @@ async function loadRemoteSurah(number, resource) {
   for (const file of audio.audio_files || []) {
     const verseNo = Number(String(file.verse_key || "").split(":")[1]);
     if (!verseNo || !file.url) continue;
-    audioByVerse.set(verseNo, file.url.startsWith("http") ? file.url : `https://verses.quran.com/${file.url}`);
+    const audioUrl = file.url.startsWith("http") ? file.url : `https://verses.quran.com/${file.url}`;
+    try {
+      const parsed = new URL(audioUrl);
+      if (parsed.protocol === "https:" && (parsed.hostname === "verses.quran.com" || parsed.hostname === "audio.qurancdn.com")) {
+        audioByVerse.set(verseNo, parsed.href);
+      }
+    } catch {
+      /* Skip unexpected audio locations. */
+    }
   }
   return (text.verses || []).map((verse) => ({
     n: verse.verse_number,

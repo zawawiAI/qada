@@ -48,6 +48,80 @@ function loadJson(key, fallback) {
   }
 }
 
+function plainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function safeCount(value) {
+  const number = Math.floor(Number(value));
+  return Number.isFinite(number) ? Math.max(0, Math.min(number, 100000)) : 0;
+}
+
+function sanitizeSnapshot(value) {
+  const source = plainObject(value) ? value : {};
+  const counts = {};
+  for (const item of OBLIGATIONS) counts[item.id] = safeCount(source.counts?.[item.id]);
+  const history = Array.isArray(source.history) ? source.history.slice(0, 100).filter(plainObject).map((entry) => ({
+    id: typeof entry.id === "string" ? entry.id.slice(0, 80) : crypto.randomUUID(),
+    date: typeof entry.date === "string" ? entry.date.slice(0, 40) : new Date().toISOString(),
+    prayer: OBLIGATIONS.some((item) => item.id === entry.prayer) ? entry.prayer : "fajr",
+    delta: Number.isFinite(Number(entry.delta)) ? Number(entry.delta) : 0,
+    note: typeof entry.note === "string" ? entry.note.slice(0, 120) : "",
+  })) : [];
+  const missedDays = {};
+  if (plainObject(source.missedDays)) {
+    for (const [key, list] of Object.entries(source.missedDays)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Array.isArray(list)) continue;
+      missedDays[key] = OBLIGATIONS.filter((item) => list.includes(item.id)).map((item) => item.id);
+    }
+  }
+  return {
+    counts,
+    completedToday: safeCount(source.completedToday),
+    lastCompletionDate: typeof source.lastCompletionDate === "string" ? source.lastCompletionDate.slice(0, 10) : null,
+    totalCompleted: safeCount(source.totalCompleted),
+    history,
+    missedDays,
+  };
+}
+
+function sanitizeSettings(value) {
+  const source = plainObject(value) ? value : {};
+  const next = defaultSettings();
+  const themes = new Set(["light", "dark", "system"]);
+  const translations = new Set(["english", "malay", "japanese", "tamil", "mandarin"]);
+  if (source.source === "gps" || source.source === "city") next.source = source.source;
+  if (typeof source.cityId === "string") next.cityId = source.cityId.slice(0, 80);
+  if (Number.isFinite(Number(source.lat)) && Math.abs(Number(source.lat)) <= 90) next.lat = Number(source.lat);
+  if (Number.isFinite(Number(source.lon)) && Math.abs(Number(source.lon)) <= 180) next.lon = Number(source.lon);
+  if (typeof source.placeName === "string") next.placeName = source.placeName.slice(0, 80);
+  if (typeof source.country === "string") next.country = source.country.slice(0, 80);
+  if (typeof source.countryCode === "string") next.countryCode = source.countryCode.slice(0, 8);
+  if (typeof source.method === "string") next.method = source.method.slice(0, 40);
+  if (typeof source.madhab === "string") next.madhab = source.madhab.slice(0, 20);
+  next.madhabManual = Boolean(source.madhabManual);
+  if (typeof source.voice === "string") next.voice = source.voice.slice(0, 40);
+  next.reminders = Boolean(source.reminders);
+  if (translations.has(source.translation)) next.translation = source.translation;
+  if (Number.isFinite(Number(source.dimming))) next.dimming = Math.max(0, Math.min(1, Number(source.dimming)));
+  if (themes.has(source.theme)) next.theme = source.theme;
+  if (typeof source.dhikrPack === "string") next.dhikrPack = source.dhikrPack.slice(0, 40);
+  if (typeof source.duaCategory === "string") next.duaCategory = source.duaCategory.slice(0, 40);
+  return next;
+}
+
+function sanitizeQuran(value) {
+  const source = plainObject(value) ? value : emptyQuran();
+  const read = {};
+  if (plainObject(source.read)) {
+    for (const [surah, ayah] of Object.entries(source.read)) {
+      const mark = { surah: Number(surah), ayah: Number(ayah) };
+      if (validMark(mark)) read[String(mark.surah)] = mark.ayah;
+    }
+  }
+  return { last: validMark(source.last) ? { surah: source.last.surah, ayah: source.last.ayah } : null, read };
+}
+
 function dayKey(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -59,20 +133,14 @@ function displayDay(date) {
   return new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
 }
 
-let snapshot = loadJson(SNAP_KEY, emptySnapshot);
-let settings = { ...defaultSettings(), ...loadJson(SETTINGS_KEY, defaultSettings) };
+let snapshot = sanitizeSnapshot(loadJson(SNAP_KEY, emptySnapshot));
+let settings = sanitizeSettings(loadJson(SETTINGS_KEY, defaultSettings));
 let dhikr = loadJson(DHIKR_KEY, () => ({ day: dayKey(), counts: {} }));
 let ramadan = loadJson(RAMADAN_KEY, () => ({ year: 0, fasting: 0, taraweeh: 0, force: false }));
-let quran = loadJson(QURAN_KEY, emptyQuran);
-if (!quran || typeof quran !== "object") quran = emptyQuran();
-quran.read = quran.read && typeof quran.read === "object" && !Array.isArray(quran.read) ? quran.read : {};
-if (!validMark(quran.last)) quran.last = null;
-
-for (const item of OBLIGATIONS) {
-  if (typeof snapshot.counts[item.id] !== "number") snapshot.counts[item.id] = 0;
-}
-snapshot.history ||= [];
-snapshot.missedDays ||= {};
+let quran = sanitizeQuran(loadJson(QURAN_KEY, emptyQuran));
+if (!plainObject(dhikr)) dhikr = { day: dayKey(), counts: {} };
+if (!plainObject(dhikr.counts)) dhikr.counts = {};
+if (!plainObject(ramadan)) ramadan = { year: 0, fasting: 0, taraweeh: 0, force: false };
 refreshDailyCounter();
 
 function persistSnap() {
@@ -212,7 +280,7 @@ export const store = {
     persistSnap();
   },
   updateSettings(partial) {
-    settings = { ...settings, ...partial };
+    settings = sanitizeSettings({ ...settings, ...partial });
     persistSettings();
   },
   dhikrCount(id) {
@@ -289,21 +357,22 @@ export const store = {
     return { snapshot, settings, dhikr, ramadan, quran, exportedAt: new Date().toISOString() };
   },
   importData(data) {
-    if (!data || typeof data !== "object" || !data.snapshot) throw new Error("That file is not a Qada' backup.");
-    snapshot = { ...emptySnapshot(), ...data.snapshot };
-    for (const item of OBLIGATIONS) {
-      if (typeof snapshot.counts[item.id] !== "number") snapshot.counts[item.id] = 0;
+    if (!plainObject(data) || !plainObject(data.snapshot)) throw new Error("That file is not a Qada' backup.");
+    snapshot = sanitizeSnapshot(data.snapshot);
+    settings = sanitizeSettings(data.settings || {});
+    dhikr = plainObject(data.dhikr) ? { day: typeof data.dhikr.day === "string" ? data.dhikr.day.slice(0, 10) : dayKey(), counts: {} } : { day: dayKey(), counts: {} };
+    if (plainObject(data.dhikr?.counts)) {
+      for (const [id, count] of Object.entries(data.dhikr.counts)) {
+        if (typeof id === "string" && id.length <= 80) dhikr.counts[id] = safeCount(count);
+      }
     }
-    snapshot.history = Array.isArray(snapshot.history) ? snapshot.history : [];
-    if (!snapshot.missedDays || typeof snapshot.missedDays !== "object" || Array.isArray(snapshot.missedDays)) {
-      snapshot.missedDays = {};
-    }
-    settings = { ...defaultSettings(), ...(data.settings || {}) };
-    dhikr = data.dhikr || { day: dayKey(), counts: {} };
-    ramadan = data.ramadan || { year: 0, fasting: 0, taraweeh: 0, force: false };
-    quran = data.quran && typeof data.quran === "object" ? data.quran : emptyQuran();
-    quran.read = quran.read && typeof quran.read === "object" && !Array.isArray(quran.read) ? quran.read : {};
-    if (!validMark(quran.last)) quran.last = null;
+    ramadan = {
+      year: safeCount(data.ramadan?.year),
+      fasting: safeCount(data.ramadan?.fasting),
+      taraweeh: safeCount(data.ramadan?.taraweeh),
+      force: Boolean(data.ramadan?.force),
+    };
+    quran = sanitizeQuran(data.quran);
     persistSnap();
     persistSettings();
     localStorage.setItem(DHIKR_KEY, JSON.stringify(dhikr));

@@ -65,6 +65,11 @@ async function sendFile(pathname, req, res) {
     "Content-Type": type,
     "Accept-Ranges": "bytes",
     "Cache-Control": /\.(html|css|js|webmanifest)$/.test(file) || file.endsWith("sw.js") ? "no-cache" : "public, max-age=86400",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(self), geolocation=(self), microphone=()",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; media-src 'self' https://verses.quran.com https://audio.qurancdn.com; connect-src 'self' https://api.quran.com https://verses.quran.com https://audio.qurancdn.com https://www.e-solat.gov.my https://photon.komoot.io https://nominatim.openstreetmap.org; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   };
   const range = req.headers.range;
   if (range) {

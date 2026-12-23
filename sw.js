@@ -1,15 +1,16 @@
-const SHELL = "qada-shell-v18";
+const SHELL = "qada-shell-v20";
 const DATA = "qada-data-v3";
 const PRECACHE = [
   "./",
   "./index.html",
   "./css/app.css?v=12",
-  "./js/app.js?v=15",
-  "./js/store.js?v=4",
+  "./js/theme.js?v=1",
+  "./js/app.js?v=16",
+  "./js/store.js?v=5",
   "./js/catalog.js?v=8",
   "./js/prayer.js?v=2",
   "./js/hijri.js",
-  "./js/quran.js?v=7",
+  "./js/quran.js?v=8",
   "./vendor/adhan.js",
   "./manifest.webmanifest",
   "./icons/apple-touch-icon.png?v=2",
@@ -33,6 +34,7 @@ const OFFLINE_QURAN = [
   "./data/offline/mandarin.json",
   "./data/jakim-zones.json",
 ];
+const THIRD_PARTY = new Set(["api.quran.com", "www.e-solat.gov.my"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -81,7 +83,7 @@ async function cacheFirst(request) {
   if (cached) return cached;
   try {
     const response = await fetch(request);
-    if (response.ok || response.type === "opaque") {
+    if (response.ok) {
       const cache = await caches.open(DATA);
       cache.put(request, response.clone());
     }
@@ -96,7 +98,7 @@ async function cacheFirst(request) {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.hostname === "api.quran.com" || url.hostname === "verses.quran.com" || url.hostname === "www.e-solat.gov.my") {
+  if (THIRD_PARTY.has(url.hostname)) {
     event.respondWith(cacheFirst(event.request));
     return;
   }

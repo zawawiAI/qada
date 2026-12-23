@@ -15,8 +15,8 @@ import {
 import { DHIKR_PACKS } from "./catalog.js?v=8";
 import { formatGregorian, formatHijri, formatHijriArabic, hijriParts, isRamadan, upcomingEvents } from "./hijri.js";
 import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=2";
-import { surahList, surahText, tajweedHtml } from "./quran.js?v=7";
-import { dayKeyFromDate, store } from "./store.js?v=4";
+import { surahList, surahText, tajweedHtml } from "./quran.js?v=8";
+import { dayKeyFromDate, store } from "./store.js?v=5";
 
 const ui = {
   menu: false,
@@ -601,8 +601,11 @@ async function fillMosques() {
 function paintMosques(box, places) {
   box.innerHTML = places.map((item) => {
     const km = item.distance < 1 ? `${Math.round(item.distance * 1000)} m` : `${item.distance.toFixed(1)} km`;
-    const href = `https://maps.apple.com/?daddr=${item.lat},${item.lon}&q=${encodeURIComponent(item.name)}`;
-    return `<a class="mosque card" href="${href}"><span><strong>${esc(item.name)}</strong><p class="subtle">${km}</p></span><span class="chev">›</span></a>`;
+    const lat = Number(item.lat);
+    const lon = Number(item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return "";
+    const href = `https://maps.apple.com/?daddr=${lat},${lon}&q=${encodeURIComponent(item.name)}`;
+    return `<a class="mosque card" href="${href}" rel="noopener noreferrer"><span><strong>${esc(item.name)}</strong><p class="subtle">${km}</p></span><span class="chev">›</span></a>`;
   }).join("");
 }
 
@@ -898,8 +901,21 @@ function playAyahFrom(index) {
   if (next) playAudio(next.url, next.label);
 }
 
+function safeAudioUrl(url) {
+  try {
+    const parsed = new URL(url, location.href);
+    if (parsed.origin === location.origin && parsed.pathname.includes("/audio/") && parsed.pathname.endsWith(".m4a")) return parsed.href;
+    if (parsed.protocol === "https:" && (parsed.hostname === "verses.quran.com" || parsed.hostname === "audio.qurancdn.com")) return parsed.href;
+  } catch {
+    /* Ignore unexpected audio locations. */
+  }
+  return "";
+}
+
 function playAudio(url, label) {
-  audio.src = url;
+  const safe = safeAudioUrl(url);
+  if (!safe) return;
+  audio.src = safe;
   audio.volume = 1;
   const bar = document.getElementById("now-playing");
   document.getElementById("now-playing-label").textContent = label;
@@ -1022,6 +1038,11 @@ async function applyBackground() {
 
 async function setBackground(file) {
   if (!file) return;
+  const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
+  if (!allowed.has(file.type) || file.size > 8 * 1024 * 1024) {
+    alert("Choose a JPG, PNG, or WebP photo under 8 MB.");
+    return;
+  }
   const db = await openBgDb();
   await new Promise((resolve, reject) => {
     const tx = db.transaction("files", "readwrite");
@@ -1055,6 +1076,10 @@ function exportBackup() {
 
 async function importBackup(file) {
   if (!file) return;
+  if (file.size > 1024 * 1024) {
+    alert("That backup file is too large.");
+    return;
+  }
   try {
     store.importData(JSON.parse(await file.text()));
     ui.menu = false;
