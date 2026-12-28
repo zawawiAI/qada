@@ -448,6 +448,7 @@ button:disabled { cursor: default; }
   border: 0;
   background: transparent;
   color: inherit;
+  -webkit-text-fill-color: currentColor;
   font: inherit;
   padding: 0 2px;
   border-radius: 6px;
@@ -455,17 +456,20 @@ button:disabled { cursor: default; }
 .ayah-word.on {
   background: rgba(184, 140, 71, 0.42);
   color: #2e6152;
+  -webkit-text-fill-color: currentColor;
   box-shadow: inset 0 -2px 0 #b88c47;
 }
 html[data-theme="dark"] .ayah-word.on {
   background: rgba(217, 179, 102, 0.48);
   color: #f5f5f5;
+  -webkit-text-fill-color: currentColor;
   box-shadow: inset 0 -2px 0 #d9b366;
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]):not([data-theme="dark"]) .ayah-word.on {
     background: rgba(217, 179, 102, 0.48);
     color: #f5f5f5;
+    -webkit-text-fill-color: currentColor;
     box-shadow: inset 0 -2px 0 #d9b366;
   }
 }
@@ -476,45 +480,65 @@ html[data-theme="dark"] .ayah-word.on {
   justify-content: center;
   gap: 8px 12px;
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
 }
-.ayah-ar .tj, .tajweed-key .tj { font-family: inherit; }
-.tj.ham_wasl, .tj.slnt, .tj.laam_shamsiyah { color: #8d8d8d; }
-.tj.madda_normal { color: #537fff; }
-.tj.madda_permissible { color: #4050ff; }
-.tj.madda_obligatory, .tj.madda_obligatory_monfasel, .tj.madda_obligatory_mottasel { color: #2144c1; }
-.tj.madda_necessary { color: #000ebc; }
-.tj.qalaqah { color: #dd0008; }
-.tj.ghunnah { color: #ff7e1e; }
-.tj.ikhafa { color: #9400a8; }
-.tj.ikhafa_shafawi { color: #d500b7; }
-.tj.idgham_ghunnah { color: #169777; }
-.tj.idgham_wo_ghunnah, .tj.idgham_mutajanisayn, .tj.idgham_mutaqaribayn { color: #169200; }
-.tj.idgham_shafawi { color: #58b800; }
-.tj.iqlab { color: #26bffd; }
-html[data-theme="dark"] .tj.madda_permissible { color: #8d9bff; }
+.ayah-ar .tj, .tajweed-key .tj, .ayah-word .tj {
+  font-family: inherit;
+  -webkit-text-fill-color: currentColor;
+}
+.tj.ham_wasl, .tj.slnt, .tj.laam_shamsiyah { color: #8d8d8d; -webkit-text-fill-color: #8d8d8d; }
+.tj.madda_normal { color: #537fff; -webkit-text-fill-color: #537fff; }
+.tj.madda_permissible { color: #4050ff; -webkit-text-fill-color: #4050ff; }
+.tj.madda_obligatory, .tj.madda_obligatory_monfasel, .tj.madda_obligatory_mottasel { color: #2144c1; -webkit-text-fill-color: #2144c1; }
+.tj.madda_necessary { color: #000ebc; -webkit-text-fill-color: #000ebc; }
+.tj.qalaqah { color: #dd0008; -webkit-text-fill-color: #dd0008; }
+.tj.ghunnah { color: #ff7e1e; -webkit-text-fill-color: #ff7e1e; }
+.tj.ikhafa { color: #9400a8; -webkit-text-fill-color: #9400a8; }
+.tj.ikhafa_shafawi { color: #d500b7; -webkit-text-fill-color: #d500b7; }
+.tj.idgham_ghunnah { color: #169777; -webkit-text-fill-color: #169777; }
+.tj.idgham_wo_ghunnah, .tj.idgham_mutajanisayn, .tj.idgham_mutaqaribayn { color: #169200; -webkit-text-fill-color: #169200; }
+.tj.idgham_shafawi { color: #58b800; -webkit-text-fill-color: #58b800; }
+.tj.iqlab { color: #26bffd; -webkit-text-fill-color: #26bffd; }
+html[data-theme="dark"] .tj.ham_wasl,
+html[data-theme="dark"] .tj.slnt,
+html[data-theme="dark"] .tj.laam_shamsiyah { color: #b0b0b0; -webkit-text-fill-color: #b0b0b0; }
+html[data-theme="dark"] .tj.madda_normal { color: #8eafff; -webkit-text-fill-color: #8eafff; }
+html[data-theme="dark"] .tj.madda_permissible { color: #8d9bff; -webkit-text-fill-color: #8d9bff; }
 html[data-theme="dark"] .tj.madda_obligatory,
 html[data-theme="dark"] .tj.madda_obligatory_monfasel,
-html[data-theme="dark"] .tj.madda_obligatory_mottasel { color: #9aafff; }
-html[data-theme="dark"] .tj.madda_necessary { color: #b7c4ff; }
-html[data-theme="dark"] .tj.ikhafa { color: #e08cf0; }
-html[data-theme="dark"] .tj.idgham_ghunnah { color: #3ddec0; }
+html[data-theme="dark"] .tj.madda_obligatory_mottasel { color: #9aafff; -webkit-text-fill-color: #9aafff; }
+html[data-theme="dark"] .tj.madda_necessary { color: #b7c4ff; -webkit-text-fill-color: #b7c4ff; }
+html[data-theme="dark"] .tj.qalaqah { color: #ff5a60; -webkit-text-fill-color: #ff5a60; }
+html[data-theme="dark"] .tj.ghunnah { color: #ff9a4d; -webkit-text-fill-color: #ff9a4d; }
+html[data-theme="dark"] .tj.ikhafa { color: #e08cf0; -webkit-text-fill-color: #e08cf0; }
+html[data-theme="dark"] .tj.ikhafa_shafawi { color: #f08ae0; -webkit-text-fill-color: #f08ae0; }
+html[data-theme="dark"] .tj.idgham_ghunnah { color: #3ddec0; -webkit-text-fill-color: #3ddec0; }
 html[data-theme="dark"] .tj.idgham_wo_ghunnah,
 html[data-theme="dark"] .tj.idgham_mutajanisayn,
-html[data-theme="dark"] .tj.idgham_mutaqaribayn { color: #46d15a; }
-html[data-theme="dark"] .tj.idgham_shafawi { color: #8be04a; }
+html[data-theme="dark"] .tj.idgham_mutaqaribayn { color: #46d15a; -webkit-text-fill-color: #46d15a; }
+html[data-theme="dark"] .tj.idgham_shafawi { color: #8be04a; -webkit-text-fill-color: #8be04a; }
+html[data-theme="dark"] .tj.iqlab { color: #6fd4ff; -webkit-text-fill-color: #6fd4ff; }
 @media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_permissible { color: #8d9bff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.ham_wasl,
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.slnt,
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.laam_shamsiyah { color: #b0b0b0; -webkit-text-fill-color: #b0b0b0; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_normal { color: #8eafff; -webkit-text-fill-color: #8eafff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_permissible { color: #8d9bff; -webkit-text-fill-color: #8d9bff; }
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory,
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory_monfasel,
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory_mottasel { color: #9aafff; }
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_necessary { color: #b7c4ff; }
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.ikhafa { color: #e08cf0; }
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_ghunnah { color: #3ddec0; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory_mottasel { color: #9aafff; -webkit-text-fill-color: #9aafff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_necessary { color: #b7c4ff; -webkit-text-fill-color: #b7c4ff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.qalaqah { color: #ff5a60; -webkit-text-fill-color: #ff5a60; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.ghunnah { color: #ff9a4d; -webkit-text-fill-color: #ff9a4d; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.ikhafa { color: #e08cf0; -webkit-text-fill-color: #e08cf0; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.ikhafa_shafawi { color: #f08ae0; -webkit-text-fill-color: #f08ae0; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_ghunnah { color: #3ddec0; -webkit-text-fill-color: #3ddec0; }
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_wo_ghunnah,
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_mutajanisayn,
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_mutaqaribayn { color: #46d15a; }
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_shafawi { color: #8be04a; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_mutaqaribayn { color: #46d15a; -webkit-text-fill-color: #46d15a; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_shafawi { color: #8be04a; -webkit-text-fill-color: #8be04a; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.iqlab { color: #6fd4ff; -webkit-text-fill-color: #6fd4ff; }
 }
 .ayah-play {
   border: 0;
