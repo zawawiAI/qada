@@ -35,6 +35,9 @@ const ui = {
 let scrollY = 0;
 let qiblaStream = null;
 let qiblaHandler = null;
+let qiblaAbsoluteHandler = null;
+let qiblaWatchTimer = 0;
+let qiblaGotHeading = false;
 let firedKey = "";
 let lastAutoRender = 0;
 let bgUrl = "";
@@ -944,38 +947,116 @@ function maybeFireAthan() {
   }
 }
 
+function qiblaHelp(message) {
+  const help = document.getElementById("qibla-help");
+  if (help) help.textContent = message;
+}
+
+function screenOrientationAngle() {
+  const angle = window.screen?.orientation?.angle;
+  if (typeof angle === "number" && Number.isFinite(angle)) return angle;
+  if (typeof window.orientation === "number" && Number.isFinite(window.orientation)) return window.orientation;
+  return 0;
+}
+
+function headingFromOrientation(event, absoluteEvent) {
+  if (typeof event.webkitCompassHeading === "number" && Number.isFinite(event.webkitCompassHeading)) {
+    return (event.webkitCompassHeading + 360) % 360;
+  }
+  if (typeof event.alpha !== "number" || !Number.isFinite(event.alpha)) return null;
+  if (!absoluteEvent && event.absolute !== true) return null;
+  return (360 - event.alpha + screenOrientationAngle() + 360) % 360;
+}
+
+function cameraErrorMessage(error) {
+  const name = error?.name || "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Camera permission was denied. Allow camera access, then try again.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No camera was found on this device.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "The camera is in use or unavailable. Close other camera apps and try again.";
+  }
+  if (name === "SecurityError") {
+    return "Camera is unavailable. Open Qada' over HTTPS and allow camera access.";
+  }
+  return "Camera is unavailable. Check permission and try again.";
+}
+
+async function openQiblaCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Camera is unavailable on this device or browser.");
+  }
+  const attempts = [
+    { video: { facingMode: "environment" }, audio: false },
+    { video: { facingMode: { ideal: "environment" } }, audio: false },
+    { video: true, audio: false },
+  ];
+  let lastError = null;
+  for (const constraints of attempts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (error) {
+      lastError = error;
+      if (error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError" || error?.name === "SecurityError") {
+        throw new Error(cameraErrorMessage(error));
+      }
+    }
+  }
+  throw new Error(cameraErrorMessage(lastError));
+}
+
+function applyQiblaHeading(heading, qibla) {
+  const needle = document.getElementById("qibla-needle");
+  const readout = document.getElementById("qibla-readout");
+  const turn = (qibla - heading + 360) % 360;
+  if (needle) needle.style.transform = `rotate(${turn}deg)`;
+  if (readout) readout.textContent = turn < 8 || turn > 352 ? "Facing qiblah" : `Turn ${Math.round(Math.min(turn, 360 - turn))}°`;
+}
+
 async function startQibla() {
   const schedule = prayerSchedule(store.settings);
   if (!schedule) return;
   const button = document.getElementById("start-qibla");
+  cleanupQibla();
   try {
-    if (typeof DeviceOrientationEvent?.requestPermission === "function") {
-      const permission = await DeviceOrientationEvent.requestPermission();
-      if (permission !== "granted") throw new Error("Compass permission was denied.");
+    if (typeof DeviceOrientationEvent === "undefined") {
+      throw new Error("Compass is unavailable on this device or browser.");
     }
-    qiblaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    if (typeof DeviceOrientationEvent.requestPermission === "function") {
+      const permission = await DeviceOrientationEvent.requestPermission();
+      if (permission !== "granted") throw new Error("Compass permission was denied. Allow compass access, then try again.");
+    }
+    qiblaStream = await openQiblaCamera();
     const video = document.getElementById("qibla-video");
+    if (!video) throw new Error("Camera preview is unavailable.");
+    video.setAttribute("playsinline", "");
+    video.muted = true;
     video.srcObject = qiblaStream;
     await video.play();
     if (button) button.hidden = true;
-    qiblaHandler = (event) => {
-      const heading = typeof event.webkitCompassHeading === "number"
-        ? event.webkitCompassHeading
-        : (event.absolute && event.alpha != null ? (360 - event.alpha) % 360 : null);
-      const needle = document.getElementById("qibla-needle");
-      const readout = document.getElementById("qibla-readout");
-      if (heading == null) {
-        if (readout) readout.textContent = `${Math.round(schedule.qibla)}° from north`;
-        return;
-      }
-      const turn = (schedule.qibla - heading + 360) % 360;
-      if (needle) needle.style.transform = `rotate(${turn}deg)`;
-      if (readout) readout.textContent = turn < 8 || turn > 352 ? "Facing qiblah" : `Turn ${Math.round(Math.min(turn, 360 - turn))}°`;
+    qiblaGotHeading = false;
+    const onOrientation = (event, absoluteEvent) => {
+      const heading = headingFromOrientation(event, absoluteEvent);
+      if (heading == null) return;
+      qiblaGotHeading = true;
+      applyQiblaHeading(heading, schedule.qibla);
     };
+    qiblaHandler = (event) => onOrientation(event, false);
+    qiblaAbsoluteHandler = (event) => onOrientation(event, true);
     window.addEventListener("deviceorientation", qiblaHandler);
+    window.addEventListener("deviceorientationabsolute", qiblaAbsoluteHandler);
+    qiblaWatchTimer = window.setTimeout(() => {
+      if (qiblaGotHeading) return;
+      qiblaHelp("Compass is unavailable. This device did not provide a heading, so the arrow cannot track qiblah.");
+      const readout = document.getElementById("qibla-readout");
+      if (readout) readout.textContent = `${Math.round(schedule.qibla)}° from north`;
+    }, 3000);
   } catch (error) {
-    const help = document.getElementById("qibla-help");
-    if (help) help.textContent = error.message || "Camera or compass is unavailable.";
+    cleanupQibla();
+    qiblaHelp(error.message || "Camera or compass is unavailable.");
   }
 }
 
@@ -988,6 +1069,15 @@ function cleanupQibla() {
     window.removeEventListener("deviceorientation", qiblaHandler);
     qiblaHandler = null;
   }
+  if (qiblaAbsoluteHandler) {
+    window.removeEventListener("deviceorientationabsolute", qiblaAbsoluteHandler);
+    qiblaAbsoluteHandler = null;
+  }
+  if (qiblaWatchTimer) {
+    window.clearTimeout(qiblaWatchTimer);
+    qiblaWatchTimer = 0;
+  }
+  qiblaGotHeading = false;
 }
 
 function openBgDb() {
