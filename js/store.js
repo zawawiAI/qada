@@ -1,4 +1,4 @@
-import { OBLIGATIONS, PRAYERS } from "./catalog.js?v=9";
+import { OBLIGATIONS, PRAYERS } from "./catalog.js?v=10";
 
 const SNAP_KEY = "qada.pwa.snapshot.v1";
 const SETTINGS_KEY = "qada.pwa.settings.v1";

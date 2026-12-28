@@ -1,4 +1,4 @@
-import { HIJRI_MONTHS, HIJRI_MONTHS_AR, ISLAMIC_EVENTS } from "./catalog.js?v=9";
+import { HIJRI_MONTHS, HIJRI_MONTHS_AR, ISLAMIC_EVENTS } from "./catalog.js?v=10";
 
 export function hijriParts(date = new Date()) {
   const fmt = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {

@@ -482,7 +482,7 @@ html[data-theme="dark"] .ayah-word.on {
 .tj.ham_wasl, .tj.slnt, .tj.laam_shamsiyah { color: #8d8d8d; }
 .tj.madda_normal { color: #537fff; }
 .tj.madda_permissible { color: #4050ff; }
-.tj.madda_obligatory { color: #2144c1; }
+.tj.madda_obligatory, .tj.madda_obligatory_monfasel, .tj.madda_obligatory_mottasel { color: #2144c1; }
 .tj.madda_necessary { color: #000ebc; }
 .tj.qalaqah { color: #dd0008; }
 .tj.ghunnah { color: #ff7e1e; }
@@ -493,7 +493,9 @@ html[data-theme="dark"] .ayah-word.on {
 .tj.idgham_shafawi { color: #58b800; }
 .tj.iqlab { color: #26bffd; }
 html[data-theme="dark"] .tj.madda_permissible { color: #8d9bff; }
-html[data-theme="dark"] .tj.madda_obligatory { color: #9aafff; }
+html[data-theme="dark"] .tj.madda_obligatory,
+html[data-theme="dark"] .tj.madda_obligatory_monfasel,
+html[data-theme="dark"] .tj.madda_obligatory_mottasel { color: #9aafff; }
 html[data-theme="dark"] .tj.madda_necessary { color: #b7c4ff; }
 html[data-theme="dark"] .tj.ikhafa { color: #e08cf0; }
 html[data-theme="dark"] .tj.idgham_ghunnah { color: #3ddec0; }
@@ -503,7 +505,9 @@ html[data-theme="dark"] .tj.idgham_mutaqaribayn { color: #46d15a; }
 html[data-theme="dark"] .tj.idgham_shafawi { color: #8be04a; }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_permissible { color: #8d9bff; }
-  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory { color: #9aafff; }
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory,
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory_monfasel,
+  html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_obligatory_mottasel { color: #9aafff; }
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.madda_necessary { color: #b7c4ff; }
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.ikhafa { color: #e08cf0; }
   html:not([data-theme="light"]):not([data-theme="dark"]) .tj.idgham_ghunnah { color: #3ddec0; }
