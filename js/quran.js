@@ -156,6 +156,57 @@ function wordsFromTiming(verse) {
     }));
 }
 
+function plainWord(value) {
+  return String(value || "")
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u08F0-\u08F3\u0640\u200C\u200D]/g, "")
+    .replace(/[^\u0621-\u064A]/g, "");
+}
+
+function withTiming(word, start, end) {
+  return {
+    ...word,
+    start: Math.max(0, Number(start) || 0),
+    end: Math.max(0, Number(end) || 0),
+  };
+}
+
+function attachAlaaTimings(apiWords, timedWords) {
+  const words = apiWords.map((word) => withTiming(word, 0, 0));
+  if (!timedWords?.length) return words;
+  if (timedWords.length === words.length) {
+    return words.map((word, index) => withTiming(word, timedWords[index].start, timedWords[index].end));
+  }
+  let cursor = 0;
+  for (let index = 0; index < words.length; index += 1) {
+    const target = plainWord(words[index].text);
+    if (!target) continue;
+    while (cursor < timedWords.length) {
+      const token = plainWord(timedWords[cursor].text);
+      if (token && (token === target || target.startsWith(token) || token.startsWith(target))) break;
+      cursor += 1;
+    }
+    if (cursor >= timedWords.length) break;
+    let start = timedWords[cursor].start;
+    let end = timedWords[cursor].end;
+    let acc = plainWord(timedWords[cursor].text);
+    cursor += 1;
+    while (cursor < timedWords.length && acc && acc !== target && target.startsWith(acc)) {
+      acc += plainWord(timedWords[cursor].text);
+      end = timedWords[cursor].end;
+      cursor += 1;
+    }
+    words[index] = withTiming(words[index], start, end);
+  }
+  return words;
+}
+
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 async function loadAlaaTimings(number) {
   const folder = encodeURIComponent("Alaa Aql (Murattal)");
   const surah = pad3(number);
@@ -218,7 +269,7 @@ async function loadRemoteSurah(number, resource, reciter) {
   const [text, audio, timings] = await Promise.all([
     quranFetch(`/verses/by_chapter/${number}?words=true&translations=${resource}&fields=text_uthmani_tajweed&word_fields=text_uthmani,text_uthmani_tajweed&per_page=300`),
     wantsAlaa ? Promise.resolve({ audio_files: [] }) : quranFetch(`/recitations/7/by_chapter/${number}?fields=segments,duration&per_page=300`).catch(() => ({ audio_files: [] })),
-    wantsAlaa ? loadAlaaTimings(number) : Promise.resolve(null),
+    wantsAlaa ? withTimeout(loadAlaaTimings(number).catch(() => null), 5000, null) : Promise.resolve(null),
   ]);
   const audioByVerse = new Map();
   for (const file of audio.audio_files || []) {
@@ -236,13 +287,7 @@ async function loadRemoteSurah(number, resource, reciter) {
     const alafasy = audioByVerse.get(verseNo);
     const apiWords = apiWordsFromVerse(verse);
     const words = wantsAlaa
-      ? (timed?.words?.length ? timed.words : apiWords).map((word, index) => ({
-        i: apiWords[index]?.i || word.i || index + 1,
-        text: apiWords[index]?.text || word.text,
-        tajweed: apiWords[index]?.tajweed || "",
-        start: Math.max(0, Number(word.start) || 0),
-        end: Math.max(0, Number(word.end) || 0),
-      }))
+      ? attachAlaaTimings(apiWords, timed?.words)
       : applyAyahSegments(apiWords, alafasy?.segments);
     return {
       n: verseNo,
@@ -254,7 +299,7 @@ async function loadRemoteSurah(number, resource, reciter) {
       audioEnd: surahTimed?.end || 0,
       duration: wantsAlaa ? (timed?.duration || 0) : (alafasy?.duration || 0),
       words,
-      surahWords: surahTimed?.words || [],
+      surahWords: wantsAlaa && surahTimed?.words?.length ? attachAlaaTimings(apiWords, surahTimed.words) : [],
     };
   });
 }
