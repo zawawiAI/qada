@@ -16,7 +16,7 @@ import {
 import { DHIKR_PACKS } from "./catalog.js?v=10";
 import { formatGregorian, formatHijri, formatHijriArabic, hijriParts, isRamadan, upcomingEvents } from "./hijri.js";
 import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=4";
-import { surahList, surahText, tajweedHtml } from "./quran.js?v=13";
+import { surahList, surahText, tajweedHtml } from "./quran.js?v=14";
 import {
   cameraErrorMessage,
   openRearCamera,
