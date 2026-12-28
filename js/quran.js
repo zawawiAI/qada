@@ -28,7 +28,7 @@ export async function surahText(number, lang, reciter = "alafasy") {
       try {
         const remote = await Promise.race([
           loadRemoteSurah(number, LANG[language], voice),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), voice === "alaa" ? 8000 : 4000)),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000)),
         ]);
         if (remote.length) return remote;
       } catch {
@@ -47,6 +47,9 @@ const TAJWEED = new Set([
   "madda_permissible",
   "madda_necessary",
   "madda_obligatory",
+  "madda_obligatory_monfasel",
+  "madda_obligatory_mottasel",
+  "custom",
   "qalaqah",
   "ghunnah",
   "ikhafa",
@@ -61,7 +64,7 @@ const TAJWEED = new Set([
 
 export function tajweedHtml(value) {
   const source = String(value ?? "").replace(/<span\s+class=["']?end["']?>[\s\S]*?<\/span>/gi, "");
-  const pattern = /<tajweed\s+class=["']?([a-z0-9_]+)["']?\s*>|<\/tajweed>/gi;
+  const pattern = /<(?:tajweed|rule)\s+class=["']?([a-z0-9_]+)["']?\s*>|<\/(?:tajweed|rule)>/gi;
   let html = "";
   let last = 0;
   const open = [];
@@ -83,7 +86,7 @@ export function tajweedHtml(value) {
     open.pop();
     html += "</span>";
   }
-  return html;
+  return html.replace(/&lt;\/?(?:tajweed|rule)\b[\s\S]*?&gt;/gi, "");
 }
 
 function escapeText(value) {
@@ -180,12 +183,42 @@ async function loadAlaaTimings(number) {
   return { verses, surahVerses };
 }
 
+function apiWordsFromVerse(verse) {
+  return (verse.words || [])
+    .filter((word) => word.char_type_name === "word" && (word.text_uthmani || word.text_uthmani_tajweed))
+    .map((word) => ({
+      i: Number(word.position),
+      text: word.text_uthmani || "",
+      tajweed: word.text_uthmani_tajweed || "",
+      start: 0,
+      end: 0,
+    }));
+}
+
+function applyAyahSegments(words, segments) {
+  const next = words.map((word) => ({ ...word }));
+  for (const segment of segments || []) {
+    const from = Number(segment?.[0]);
+    const to = Number(segment?.[1]);
+    const start = Math.max(0, Number(segment?.[2]) || 0);
+    const end = Math.max(start, Number(segment?.[3]) || 0);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+    for (const word of next) {
+      if (word.i > from && word.i <= to) {
+        word.start = start;
+        word.end = end;
+      }
+    }
+  }
+  return next;
+}
+
 async function loadRemoteSurah(number, resource, reciter) {
-  const wantsWords = reciter === "alaa";
+  const wantsAlaa = reciter === "alaa";
   const [text, audio, timings] = await Promise.all([
-    quranFetch(`/verses/by_chapter/${number}?words=${wantsWords}&translations=${resource}&fields=text_uthmani_tajweed&word_fields=text_uthmani&per_page=300`),
-    wantsWords ? Promise.resolve({ audio_files: [] }) : quranFetch(`/recitations/7/by_chapter/${number}?per_page=300`).catch(() => ({ audio_files: [] })),
-    wantsWords ? loadAlaaTimings(number) : Promise.resolve(null),
+    quranFetch(`/verses/by_chapter/${number}?words=true&translations=${resource}&fields=text_uthmani_tajweed&word_fields=text_uthmani,text_uthmani_tajweed&per_page=300`),
+    wantsAlaa ? Promise.resolve({ audio_files: [] }) : quranFetch(`/recitations/7/by_chapter/${number}?fields=segments,duration&per_page=300`).catch(() => ({ audio_files: [] })),
+    wantsAlaa ? loadAlaaTimings(number) : Promise.resolve(null),
   ]);
   const audioByVerse = new Map();
   for (const file of audio.audio_files || []) {
@@ -193,31 +226,33 @@ async function loadRemoteSurah(number, resource, reciter) {
     if (!verseNo || !file.url) continue;
     const audioUrl = file.url.startsWith("http") ? file.url : `https://verses.quran.com/${file.url}`;
     const safe = safeHttps(audioUrl, ["verses.quran.com", "audio.qurancdn.com"]);
-    if (safe) audioByVerse.set(verseNo, safe);
+    if (safe) audioByVerse.set(verseNo, { url: safe, segments: file.segments || [], duration: Math.max(0, Number(file.duration) || 0) * 1000 });
   }
-  const surahMp3 = wantsWords ? safeHttps(alaaSurahAudio(number), ["media.way2quran.com"]) : "";
+  const surahMp3 = wantsAlaa ? safeHttps(alaaSurahAudio(number), ["media.way2quran.com"]) : "";
   return (text.verses || []).map((verse) => {
     const verseNo = verse.verse_number;
     const timed = timings?.verses.get(verseNo);
     const surahTimed = timings?.surahVerses.get(verseNo);
-    const apiWords = (verse.words || [])
-      .filter((word) => word.char_type_name === "word" && word.text_uthmani)
-      .map((word) => ({ i: Number(word.position), text: word.text_uthmani, start: 0, end: 0 }));
-    const words = (timed?.words?.length ? timed.words : apiWords).map((word, index) => ({
-      i: apiWords[index]?.i || word.i || index + 1,
-      text: apiWords[index]?.text || word.text,
-      start: Math.max(0, Number(word.start) || 0),
-      end: Math.max(0, Number(word.end) || 0),
-    }));
+    const alafasy = audioByVerse.get(verseNo);
+    const apiWords = apiWordsFromVerse(verse);
+    const words = wantsAlaa
+      ? (timed?.words?.length ? timed.words : apiWords).map((word, index) => ({
+        i: apiWords[index]?.i || word.i || index + 1,
+        text: apiWords[index]?.text || word.text,
+        tajweed: apiWords[index]?.tajweed || "",
+        start: Math.max(0, Number(word.start) || 0),
+        end: Math.max(0, Number(word.end) || 0),
+      }))
+      : applyAyahSegments(apiWords, alafasy?.segments);
     return {
       n: verseNo,
       ar: verse.text_uthmani_tajweed || verse.text_uthmani || "",
       tr: stripHtml(verse.translations?.[0]?.text || ""),
-      audio: wantsWords ? safeHttps(alaaVerseAudio(number, verseNo), ["cdn.mualim.app"]) : (audioByVerse.get(verseNo) || ""),
+      audio: wantsAlaa ? safeHttps(alaaVerseAudio(number, verseNo), ["cdn.mualim.app"]) : (alafasy?.url || ""),
       audioFallback: surahMp3,
       audioStart: surahTimed?.start || 0,
       audioEnd: surahTimed?.end || 0,
-      duration: timed?.duration || 0,
+      duration: wantsAlaa ? (timed?.duration || 0) : (alafasy?.duration || 0),
       words,
       surahWords: surahTimed?.words || [],
     };

@@ -12,18 +12,18 @@ import {
   obligation,
   prayerAuthority,
   searchCities,
-} from "./catalog.js?v=9";
-import { DHIKR_PACKS } from "./catalog.js?v=9";
+} from "./catalog.js?v=10";
+import { DHIKR_PACKS } from "./catalog.js?v=10";
 import { formatGregorian, formatHijri, formatHijriArabic, hijriParts, isRamadan, upcomingEvents } from "./hijri.js";
-import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=3";
-import { surahList, surahText, tajweedHtml } from "./quran.js?v=10";
+import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=4";
+import { surahList, surahText, tajweedHtml } from "./quran.js?v=13";
 import {
   cameraErrorMessage,
   openRearCamera,
   requestCompassPermission,
   startQiblaCompass,
 } from "./qibla.js?v=1";
-import { dayKeyFromDate, store } from "./store.js?v=6";
+import { dayKeyFromDate, store } from "./store.js?v=7";
 
 const ui = {
   menu: false,
@@ -296,7 +296,7 @@ function ayahCard(verse, surahNo) {
   const label = last ? "Last read" : read ? "Read" : "Mark read";
   const words = Array.isArray(verse.words) ? verse.words : [];
   const arabic = words.length
-    ? words.map((word) => `<button type="button" class="ayah-word" data-action="play-word" data-ayah="${verse.n}" data-word="${word.i}">${esc(word.text)}</button>`).join(" ")
+    ? words.map((word) => `<button type="button" class="ayah-word" data-action="play-word" data-ayah="${verse.n}" data-word="${word.i}">${word.tajweed ? tajweedHtml(word.tajweed) : esc(word.text)}</button>`).join(" ")
     : tajweedHtml(verse.ar);
   const canListen = Boolean(verse.audio || verse.audioFallback);
   return `<article class="ayah${state}" id="ayah-${verse.n}" data-ayah="${verse.n}"><div class="ayah-tools">${canListen ? `<button type="button" class="ayah-play" data-action="play-ayah" data-ayah="${verse.n}" data-src="${esc(verse.audio || verse.audioFallback)}" data-label="Ayah ${verse.n}">Listen ${verse.n}</button>` : "<span></span>"}<button type="button" class="ayah-mark ${last ? "on" : ""}" data-action="${last ? "unmark-ayah" : "mark-ayah"}" data-id="${surahNo}" data-arg="${verse.n}">${label}</button></div>${next ? `<p class="kicker">Continue here</p>` : ""}<p class="ayah-ar">${arabic} <span class="ayah-no">${verse.n}</span></p>${verse.tr ? `<p class="ayah-tr">${esc(verse.tr)}</p>` : ""}</article>`;
@@ -555,7 +555,7 @@ async function fillSurah(number, ayah = 0) {
     const title = document.querySelector(".topbar h1");
     if (title) title.textContent = info?.name || "Surah";
     const hasWords = verses.some((verse) => verse.words?.length);
-    const hasTajweed = !hasWords && verses.some((verse) => String(verse.ar).includes("<tajweed"));
+    const hasTajweed = verses.some((verse) => /<(?:tajweed|rule)\b/.test(String(verse.ar)) || (verse.words || []).some((word) => /<(?:tajweed|rule)\b/.test(String(word.tajweed || ""))));
     const hasAudio = verses.some((verse) => verse.audio || verse.audioFallback);
     currentVerses = verses;
     box.innerHTML = `${surahHero(info, number)}<p class="subtle surah-credit">${esc(hasTajweed || hasWords ? [credit?.credit, reciter?.credit].filter(Boolean).join(" · ") : `${credit?.title || "Translation"} · saved on this device`)}</p>${hasTajweed ? `<p class="tajweed-key"><span class="tj slnt">Silent</span><span class="tj madda_normal">Madd</span><span class="tj ghunnah">Ghunnah</span><span class="tj ikhafa">Ikhfa</span><span class="tj idgham_ghunnah">Idgham</span><span class="tj iqlab">Iqlab</span><span class="tj qalaqah">Qalqalah</span></p>` : ""}${hasAudio ? `<p class="surah-play"><button type="button" class="ayah-play" data-action="play-surah">Play surah</button></p>` : ""}${verses.map((verse) => ayahCard(verse, number)).join("")}`;
@@ -917,8 +917,13 @@ function canPlayOpus() {
   return Boolean(probe.canPlayType('audio/ogg; codecs="opus"') || probe.canPlayType("audio/opus"));
 }
 
-function clipWords(verse, useOpus) {
-  if (useOpus) return verse.words || [];
+function usesVerseAudio(verse) {
+  if (!verse.audio) return false;
+  return !String(verse.audio).includes("cdn.mualim.app") || canPlayOpus();
+}
+
+function clipWords(verse, useVerseAudio) {
+  if (useVerseAudio) return verse.words || [];
   if (verse.surahWords?.length) return verse.surahWords;
   const offset = verse.audioStart || 0;
   return (verse.words || []).map((word) => ({
@@ -929,17 +934,17 @@ function clipWords(verse, useOpus) {
 }
 
 function verseClip(verse, wordIndex = 0) {
-  const useOpus = Boolean(verse.audio) && canPlayOpus();
-  const words = clipWords(verse, useOpus);
+  const useVerseAudio = usesVerseAudio(verse);
+  const words = clipWords(verse, useVerseAudio);
   const word = words.find((item) => item.i === wordIndex);
-  const startMs = word ? word.start : (useOpus ? 0 : (verse.audioStart || 0));
-  const endMs = useOpus ? (verse.duration || words[words.length - 1]?.end || 0) : (verse.audioEnd || words[words.length - 1]?.end || 0);
+  const startMs = word ? word.start : (useVerseAudio ? 0 : (verse.audioStart || 0));
+  const endMs = useVerseAudio ? (verse.duration || words[words.length - 1]?.end || 0) : (verse.audioEnd || words[words.length - 1]?.end || 0);
   return {
-    url: useOpus ? verse.audio : (verse.audioFallback || verse.audio),
-    fallbackUrl: useOpus ? (verse.audioFallback || "") : "",
-    fallbackWords: useOpus ? clipWords(verse, false) : [],
-    fallbackStart: useOpus ? (verse.audioStart || 0) : 0,
-    fallbackEnd: useOpus ? (verse.audioEnd || 0) : 0,
+    url: useVerseAudio ? verse.audio : (verse.audioFallback || verse.audio),
+    fallbackUrl: useVerseAudio ? (verse.audioFallback || "") : "",
+    fallbackWords: useVerseAudio ? clipWords(verse, false) : [],
+    fallbackStart: useVerseAudio ? (verse.audioStart || 0) : 0,
+    fallbackEnd: useVerseAudio ? (verse.audioEnd || 0) : 0,
     label: word ? `Ayah ${verse.n} · word ${word.i}` : `Ayah ${verse.n}`,
     verse: verse.n,
     words,
@@ -990,16 +995,19 @@ function highlightWord(verseNo, wordIndex) {
   if (current && current.dataset.ayah === String(verseNo) && current.dataset.word === String(wordIndex)) return;
   clearWordHighlight();
   const word = document.querySelector(`.ayah-word[data-ayah="${verseNo}"][data-word="${wordIndex}"]`);
-  if (word) word.classList.add("on");
+  if (!word) return;
+  word.classList.add("on");
+  const rect = word.getBoundingClientRect();
+  if (rect.top < 72 || rect.bottom > window.innerHeight - 96) word.scrollIntoView({ block: "center" });
 }
 
 function wordAtTime(words, ms) {
   if (!words?.length) return null;
-  const exact = words.find((item) => ms >= item.start && ms < item.end);
-  if (exact) return exact;
+  const exact = words.filter((item) => item.end > item.start && ms >= item.start && ms < item.end);
+  if (exact.length) return exact[exact.length - 1];
   let current = null;
   for (const item of words) {
-    if (ms >= item.start) current = item;
+    if (item.start && ms >= item.start) current = item;
   }
   return current;
 }

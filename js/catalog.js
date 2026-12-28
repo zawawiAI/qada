@@ -285,7 +285,7 @@ export const VOICES = [
 ];
 
 export const RECITERS = [
-  { id: "alafasy", title: "Mishary Alafasy", credit: "Ayah recitation · Quran.com" },
+  { id: "alafasy", title: "Mishary Alafasy", credit: "Word by word · Mishary Alafasy" },
   { id: "alaa", title: "Alaa Aqeel", credit: "Word by word · Alaa Aqeel" },
 ];
 
