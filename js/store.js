@@ -1,4 +1,4 @@
-import { OBLIGATIONS, PRAYERS } from "./catalog.js?v=8";
+import { OBLIGATIONS, PRAYERS } from "./catalog.js?v=9";
 
 const SNAP_KEY = "qada.pwa.snapshot.v1";
 const SETTINGS_KEY = "qada.pwa.settings.v1";
@@ -30,6 +30,7 @@ function defaultSettings() {
     madhab: "Shafi",
     madhabManual: false,
     voice: "alafasy",
+    reciter: "alafasy",
     reminders: false,
     translation: "english",
     dimming: 0.45,
@@ -101,6 +102,7 @@ function sanitizeSettings(value) {
   if (typeof source.madhab === "string") next.madhab = source.madhab.slice(0, 20);
   next.madhabManual = Boolean(source.madhabManual);
   if (typeof source.voice === "string") next.voice = source.voice.slice(0, 40);
+  if (source.reciter === "alafasy" || source.reciter === "alaa") next.reciter = source.reciter;
   next.reminders = Boolean(source.reminders);
   if (translations.has(source.translation)) next.translation = source.translation;
   if (Number.isFinite(Number(source.dimming))) next.dimming = Math.max(0, Math.min(1, Number(source.dimming)));

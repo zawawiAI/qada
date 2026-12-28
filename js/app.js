@@ -3,6 +3,7 @@ import {
   MADHABS,
   OBLIGATIONS,
   PRAYERS,
+  RECITERS,
   TRANSLATIONS,
   VOICES,
   city,
@@ -11,12 +12,18 @@ import {
   obligation,
   prayerAuthority,
   searchCities,
-} from "./catalog.js?v=8";
-import { DHIKR_PACKS } from "./catalog.js?v=8";
+} from "./catalog.js?v=9";
+import { DHIKR_PACKS } from "./catalog.js?v=9";
 import { formatGregorian, formatHijri, formatHijriArabic, hijriParts, isRamadan, upcomingEvents } from "./hijri.js";
-import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=2";
-import { surahList, surahText, tajweedHtml } from "./quran.js?v=8";
-import { dayKeyFromDate, store } from "./store.js?v=5";
+import { activePlace, formatRemain, formatTime, prayerSchedule, refreshOfficialTimes, resolveCountry } from "./prayer.js?v=3";
+import { surahList, surahText, tajweedHtml } from "./quran.js?v=10";
+import {
+  cameraErrorMessage,
+  openRearCamera,
+  requestCompassPermission,
+  startQiblaCompass,
+} from "./qibla.js?v=1";
+import { dayKeyFromDate, store } from "./store.js?v=6";
 
 const ui = {
   menu: false,
@@ -34,7 +41,10 @@ const ui = {
 
 let scrollY = 0;
 let qiblaStream = null;
-let qiblaHandler = null;
+let qiblaCompass = null;
+let qiblaWatchTimer = 0;
+let qiblaGotHeading = false;
+let qiblaActive = false;
 let firedKey = "";
 let lastAutoRender = 0;
 let bgUrl = "";
@@ -216,6 +226,8 @@ function pageQuran() {
     <div id="quran-continue"></div>
     <label class="field">Translation<select data-change="translation">${TRANSLATIONS.map((item) => `<option value="${item.id}" ${store.settings.translation === item.id ? "selected" : ""}>${esc(item.title)}</option>`).join("")}</select></label>
     <p class="subtle">${esc(TRANSLATIONS.find((item) => item.id === store.settings.translation)?.credit || "")}</p>
+    <label class="field">Reciter<select data-change="reciter">${RECITERS.map((item) => `<option value="${item.id}" ${store.settings.reciter === item.id ? "selected" : ""}>${esc(item.title)}</option>`).join("")}</select></label>
+    <p class="subtle">${esc(RECITERS.find((item) => item.id === store.settings.reciter)?.credit || "")}</p>
     <input class="search" data-input="surah" placeholder="Search surah" value="${esc(ui.surahQuery)}">
     <div id="surah-list"><p class="subtle">${esc(ui.quranStatus || "Loading surahs…")}</p></div>
   </div>`;
@@ -282,7 +294,12 @@ function ayahCard(verse, surahNo) {
   const next = readThrough > 0 && verse.n === readThrough + 1;
   const state = last ? " last-read" : read ? " read" : next ? " continue" : "";
   const label = last ? "Last read" : read ? "Read" : "Mark read";
-  return `<article class="ayah${state}" id="ayah-${verse.n}" data-ayah="${verse.n}"><div class="ayah-tools">${verse.audio ? `<button type="button" class="ayah-play" data-action="play-ayah" data-src="${esc(verse.audio)}" data-label="Ayah ${verse.n}">Listen ${verse.n}</button>` : "<span></span>"}<button type="button" class="ayah-mark ${last ? "on" : ""}" data-action="${last ? "unmark-ayah" : "mark-ayah"}" data-id="${surahNo}" data-arg="${verse.n}">${label}</button></div>${next ? `<p class="kicker">Continue here</p>` : ""}<p class="ayah-ar">${tajweedHtml(verse.ar)} <span class="ayah-no">${verse.n}</span></p>${verse.tr ? `<p class="ayah-tr">${esc(verse.tr)}</p>` : ""}</article>`;
+  const words = Array.isArray(verse.words) ? verse.words : [];
+  const arabic = words.length
+    ? words.map((word) => `<button type="button" class="ayah-word" data-action="play-word" data-ayah="${verse.n}" data-word="${word.i}">${esc(word.text)}</button>`).join(" ")
+    : tajweedHtml(verse.ar);
+  const canListen = Boolean(verse.audio || verse.audioFallback);
+  return `<article class="ayah${state}" id="ayah-${verse.n}" data-ayah="${verse.n}"><div class="ayah-tools">${canListen ? `<button type="button" class="ayah-play" data-action="play-ayah" data-ayah="${verse.n}" data-src="${esc(verse.audio || verse.audioFallback)}" data-label="Ayah ${verse.n}">Listen ${verse.n}</button>` : "<span></span>"}<button type="button" class="ayah-mark ${last ? "on" : ""}" data-action="${last ? "unmark-ayah" : "mark-ayah"}" data-id="${surahNo}" data-arg="${verse.n}">${label}</button></div>${next ? `<p class="kicker">Continue here</p>` : ""}<p class="ayah-ar">${arabic} <span class="ayah-no">${verse.n}</span></p>${verse.tr ? `<p class="ayah-tr">${esc(verse.tr)}</p>` : ""}</article>`;
 }
 
 function pageSurah(number) {
@@ -292,7 +309,7 @@ function pageSurah(number) {
 function pageQibla() {
   const schedule = prayerSchedule(store.settings);
   const bearing = schedule ? `${Math.round(schedule.qibla)}°` : "Set a location first";
-  return `<div class="qibla"><video id="qibla-video" autoplay playsinline muted></video><div class="qibla-shade"></div>
+  return `<div class="qibla"><video id="qibla-video" autoplay playsinline webkit-playsinline muted></video><div class="qibla-shade"></div>
     <div class="qibla-ui">
       <button type="button" class="text-btn" data-action="back">Done</button>
       <h1>Qiblah</h1>
@@ -531,15 +548,17 @@ async function fillSurah(number, ayah = 0) {
   try {
     const list = await surahList();
     const info = list.find((surah) => surah.surahNo === number);
-    const verses = await surahText(number, store.settings.translation);
+    const verses = await surahText(number, store.settings.translation, store.settings.reciter);
     if (parseHash().name !== "quran" || Number(parseHash().parts[1]) !== number) return;
     const credit = TRANSLATIONS.find((item) => item.id === store.settings.translation);
+    const reciter = RECITERS.find((item) => item.id === store.settings.reciter);
     const title = document.querySelector(".topbar h1");
     if (title) title.textContent = info?.name || "Surah";
-    const hasTajweed = verses.some((verse) => String(verse.ar).includes("<tajweed"));
-    const hasAudio = verses.some((verse) => verse.audio);
+    const hasWords = verses.some((verse) => verse.words?.length);
+    const hasTajweed = !hasWords && verses.some((verse) => String(verse.ar).includes("<tajweed"));
+    const hasAudio = verses.some((verse) => verse.audio || verse.audioFallback);
     currentVerses = verses;
-    box.innerHTML = `${surahHero(info, number)}<p class="subtle surah-credit">${esc(hasTajweed ? (credit?.credit || "") : `${credit?.title || "Translation"} · saved on this device`)}</p>${hasTajweed ? `<p class="tajweed-key"><span class="tj slnt">Silent</span><span class="tj madda_normal">Madd</span><span class="tj ghunnah">Ghunnah</span><span class="tj ikhafa">Ikhfa</span><span class="tj idgham_ghunnah">Idgham</span><span class="tj iqlab">Iqlab</span><span class="tj qalaqah">Qalqalah</span></p>` : ""}${hasAudio ? `<p class="surah-play"><button type="button" class="ayah-play" data-action="play-surah">Play surah</button></p>` : ""}${verses.map((verse) => ayahCard(verse, number)).join("")}`;
+    box.innerHTML = `${surahHero(info, number)}<p class="subtle surah-credit">${esc(hasTajweed || hasWords ? [credit?.credit, reciter?.credit].filter(Boolean).join(" · ") : `${credit?.title || "Translation"} · saved on this device`)}</p>${hasTajweed ? `<p class="tajweed-key"><span class="tj slnt">Silent</span><span class="tj madda_normal">Madd</span><span class="tj ghunnah">Ghunnah</span><span class="tj ikhafa">Ikhfa</span><span class="tj idgham_ghunnah">Idgham</span><span class="tj iqlab">Iqlab</span><span class="tj qalaqah">Qalqalah</span></p>` : ""}${hasAudio ? `<p class="surah-play"><button type="button" class="ayah-play" data-action="play-surah">Play surah</button></p>` : ""}${verses.map((verse) => ayahCard(verse, number)).join("")}`;
     if (ayah) document.getElementById(`ayah-${ayah}`)?.scrollIntoView({ block: "center" });
   } catch (error) {
     box.innerHTML = `<p class="subtle">${esc(error.message)}</p>`;
@@ -721,7 +740,8 @@ function onClick(event) {
   }
   if (action === "play-athan") return playAthan();
   if (action === "play-surah") return playAyahFrom(0);
-  if (action === "play-ayah") return playAyahFrom(currentVerses.findIndex((verse) => verse.audio === el.dataset.src));
+  if (action === "play-ayah") return playAyahFrom(currentVerses.findIndex((verse) => verse.n === Number(el.dataset.ayah)), 0, false);
+  if (action === "play-word") return playWord(Number(el.dataset.ayah), Number(el.dataset.word));
   if (action === "mark-ayah") {
     store.markAyahRead(id, el.dataset.arg);
     refreshAyahMarks(Number(id));
@@ -781,6 +801,7 @@ function onChange(event) {
   if (kind === "madhab") store.updateSettings({ madhab: el.value, madhabManual: true });
   if (kind === "voice") store.updateSettings({ voice: el.value });
   if (kind === "translation") store.updateSettings({ translation: el.value });
+  if (kind === "reciter") store.updateSettings({ reciter: el.value });
   if (kind === "reminders") store.updateSettings({ reminders: el.checked });
   if (kind === "ramadan-force") store.setRamadanForce(el.checked);
   if (kind === "add-select") ui.addSelected[el.dataset.id] = el.checked;
@@ -881,7 +902,7 @@ async function resolvePlace(lat, lon) {
 
 function softRefresh() {
   const name = parseHash().name;
-  if (name === "qibla" && qiblaStream) return;
+  if (name === "qibla" && qiblaActive) return;
   if (["home", "athan", "mosque", "qibla"].includes(name)) render();
 }
 
@@ -891,14 +912,57 @@ function playAthan() {
   playAudio(`./audio/athan_${voice.id}.m4a`, voice.title);
 }
 
-function playAyahFrom(index) {
-  const start = index < 0 ? 0 : index;
-  ayahQueue = currentVerses.slice(start).filter((verse) => verse.audio).map((verse) => ({
-    url: verse.audio,
-    label: `Ayah ${verse.n}`,
+function canPlayOpus() {
+  const probe = document.createElement("audio");
+  return Boolean(probe.canPlayType('audio/ogg; codecs="opus"') || probe.canPlayType("audio/opus"));
+}
+
+function clipWords(verse, useOpus) {
+  if (useOpus) return verse.words || [];
+  if (verse.surahWords?.length) return verse.surahWords;
+  const offset = verse.audioStart || 0;
+  return (verse.words || []).map((word) => ({
+    ...word,
+    start: (word.start || 0) + offset,
+    end: (word.end || 0) + offset,
   }));
+}
+
+function verseClip(verse, wordIndex = 0) {
+  const useOpus = Boolean(verse.audio) && canPlayOpus();
+  const words = clipWords(verse, useOpus);
+  const word = words.find((item) => item.i === wordIndex);
+  const startMs = word ? word.start : (useOpus ? 0 : (verse.audioStart || 0));
+  const endMs = useOpus ? (verse.duration || words[words.length - 1]?.end || 0) : (verse.audioEnd || words[words.length - 1]?.end || 0);
+  return {
+    url: useOpus ? verse.audio : (verse.audioFallback || verse.audio),
+    fallbackUrl: useOpus ? (verse.audioFallback || "") : "",
+    fallbackWords: useOpus ? clipWords(verse, false) : [],
+    fallbackStart: useOpus ? (verse.audioStart || 0) : 0,
+    fallbackEnd: useOpus ? (verse.audioEnd || 0) : 0,
+    label: word ? `Ayah ${verse.n} · word ${word.i}` : `Ayah ${verse.n}`,
+    verse: verse.n,
+    words,
+    startMs,
+    endMs,
+    wordIndex,
+  };
+}
+
+function playAyahFrom(index, wordIndex = 0, throughSurah = true) {
+  const start = index < 0 ? 0 : index;
+  const verses = throughSurah ? currentVerses.slice(start) : currentVerses.slice(start, start + 1);
+  ayahQueue = verses.filter((verse) => verse.audio || verse.audioFallback).map((verse, offset) => (
+    verseClip(verse, offset === 0 ? wordIndex : 0)
+  ));
   const next = ayahQueue.shift();
-  if (next) playAudio(next.url, next.label);
+  if (next) playClip(next);
+}
+
+function playWord(ayah, wordIndex) {
+  const index = currentVerses.findIndex((verse) => verse.n === ayah);
+  if (index < 0) return;
+  playAyahFrom(index, wordIndex, false);
 }
 
 function safeAudioUrl(url) {
@@ -906,23 +970,140 @@ function safeAudioUrl(url) {
     const parsed = new URL(url, location.href);
     if (parsed.origin === location.origin && parsed.pathname.includes("/audio/") && parsed.pathname.endsWith(".m4a")) return parsed.href;
     if (parsed.protocol === "https:" && (parsed.hostname === "verses.quran.com" || parsed.hostname === "audio.qurancdn.com")) return parsed.href;
+    if (parsed.protocol === "https:" && parsed.hostname === "cdn.mualim.app" && parsed.pathname.startsWith("/alaa-aql-murattal/") && parsed.pathname.endsWith(".opus")) return parsed.href;
+    if (parsed.protocol === "https:" && parsed.hostname === "media.way2quran.com" && parsed.pathname.startsWith("/alaa-aql/") && parsed.pathname.endsWith(".mp3")) return parsed.href;
   } catch {
     /* Ignore unexpected audio locations. */
   }
   return "";
 }
 
-function playAudio(url, label) {
+let playClipState = null;
+let highlightFrame = 0;
+
+function clearWordHighlight() {
+  document.querySelectorAll(".ayah-word.on").forEach((el) => el.classList.remove("on"));
+}
+
+function highlightWord(verseNo, wordIndex) {
+  const current = document.querySelector(`.ayah-word.on`);
+  if (current && current.dataset.ayah === String(verseNo) && current.dataset.word === String(wordIndex)) return;
+  clearWordHighlight();
+  const word = document.querySelector(`.ayah-word[data-ayah="${verseNo}"][data-word="${wordIndex}"]`);
+  if (word) word.classList.add("on");
+}
+
+function wordAtTime(words, ms) {
+  if (!words?.length) return null;
+  const exact = words.find((item) => ms >= item.start && ms < item.end);
+  if (exact) return exact;
+  let current = null;
+  for (const item of words) {
+    if (ms >= item.start) current = item;
+  }
+  return current;
+}
+
+function stopHighlightLoop() {
+  if (highlightFrame) cancelAnimationFrame(highlightFrame);
+  highlightFrame = 0;
+}
+
+function syncPlaybackHighlight() {
+  if (!playClipState || audio.paused) return;
+  const ms = audio.currentTime * 1000;
+  if (playClipState.endMs && ms >= playClipState.endMs - 40) {
+    audio.pause();
+    finishPlayback();
+    return;
+  }
+  const word = wordAtTime(playClipState.words, ms);
+  if (word) highlightWord(playClipState.verse, word.i);
+}
+
+function runHighlightLoop() {
+  highlightFrame = 0;
+  syncPlaybackHighlight();
+  if (playClipState && !audio.paused) highlightFrame = requestAnimationFrame(runHighlightLoop);
+}
+
+function startHighlightLoop() {
+  stopHighlightLoop();
+  highlightFrame = requestAnimationFrame(runHighlightLoop);
+}
+
+function finishPlayback() {
+  stopHighlightLoop();
+  const next = ayahQueue.shift();
+  if (next) playClip(next);
+  else {
+    playClipState = null;
+    clearWordHighlight();
+    document.getElementById("now-playing").hidden = true;
+  }
+}
+
+function playClip(clip) {
+  playAudio(clip.url, clip.label, clip);
+}
+
+function playAudio(url, label, clip = null) {
   const safe = safeAudioUrl(url);
   if (!safe) return;
-  audio.src = safe;
+  playClipState = clip;
   audio.volume = 1;
   const bar = document.getElementById("now-playing");
   document.getElementById("now-playing-label").textContent = label;
-  audio.play().then(() => { bar.hidden = false; }).catch(() => {
-    bar.hidden = true;
-    ayahQueue = [];
-  });
+  let started = false;
+  const startPlayback = () => {
+    if (started) return;
+    started = true;
+    if (clip?.startMs) {
+      try {
+        audio.currentTime = clip.startMs / 1000;
+      } catch {
+        /* Some browsers reject seeks before the media is ready. */
+      }
+    } else if (audio.currentTime) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        /* Ignore failed resets. */
+      }
+    }
+    audio.play().then(() => {
+      bar.hidden = false;
+      startHighlightLoop();
+    }).catch(() => {
+      if (clip?.fallbackUrl) {
+        const fallbackWord = (clip.fallbackWords || []).find((item) => item.i === clip.wordIndex);
+        playClip({
+          ...clip,
+          url: clip.fallbackUrl,
+          fallbackUrl: "",
+          words: clip.fallbackWords || [],
+          startMs: fallbackWord ? fallbackWord.start : (clip.fallbackStart || 0),
+          endMs: clip.fallbackEnd || clip.endMs,
+        });
+        return;
+      }
+      bar.hidden = true;
+      ayahQueue = [];
+      playClipState = null;
+      stopHighlightLoop();
+      clearWordHighlight();
+    });
+  };
+  if (audio.src !== safe) {
+    audio.addEventListener("loadedmetadata", startPlayback, { once: true });
+    audio.src = safe;
+    audio.load();
+  } else if (audio.readyState >= 1) {
+    startPlayback();
+  } else {
+    audio.addEventListener("loadedmetadata", startPlayback, { once: true });
+    audio.load();
+  }
 }
 
 function maybeFireAthan() {
@@ -944,50 +1125,96 @@ function maybeFireAthan() {
   }
 }
 
+function qiblaHelp(message) {
+  const help = document.getElementById("qibla-help");
+  if (help) help.textContent = message;
+}
+
+function applyQiblaHeading(heading, qibla) {
+  const needle = document.getElementById("qibla-needle");
+  const readout = document.getElementById("qibla-readout");
+  const turn = (qibla - heading + 360) % 360;
+  if (needle) needle.style.transform = `rotate(${turn}deg)`;
+  if (readout) readout.textContent = turn < 8 || turn > 352 ? "Facing qiblah" : `Turn ${Math.round(Math.min(turn, 360 - turn))}°`;
+}
+
+async function startQiblaCamera() {
+  const video = document.getElementById("qibla-video");
+  if (!video) throw new Error("Camera preview is unavailable.");
+  qiblaStream = await openRearCamera();
+  video.setAttribute("playsinline", "");
+  video.setAttribute("webkit-playsinline", "");
+  video.muted = true;
+  video.playsInline = true;
+  video.srcObject = qiblaStream;
+  try {
+    await video.play();
+  } catch {
+    /* Some Android browsers reject play() even after the stream is attached. */
+  }
+}
+
 async function startQibla() {
   const schedule = prayerSchedule(store.settings);
   if (!schedule) return;
   const button = document.getElementById("start-qibla");
+  cleanupQibla();
   try {
-    if (typeof DeviceOrientationEvent?.requestPermission === "function") {
-      const permission = await DeviceOrientationEvent.requestPermission();
-      if (permission !== "granted") throw new Error("Compass permission was denied.");
+    if (typeof DeviceOrientationEvent === "undefined" && !("AbsoluteOrientationSensor" in window)) {
+      throw new Error("Compass is unavailable on this device or browser.");
     }
-    qiblaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-    const video = document.getElementById("qibla-video");
-    video.srcObject = qiblaStream;
-    await video.play();
-    if (button) button.hidden = true;
-    qiblaHandler = (event) => {
-      const heading = typeof event.webkitCompassHeading === "number"
-        ? event.webkitCompassHeading
-        : (event.absolute && event.alpha != null ? (360 - event.alpha) % 360 : null);
-      const needle = document.getElementById("qibla-needle");
-      const readout = document.getElementById("qibla-readout");
-      if (heading == null) {
-        if (readout) readout.textContent = `${Math.round(schedule.qibla)}° from north`;
-        return;
+    await requestCompassPermission();
+    qiblaActive = true;
+    qiblaGotHeading = false;
+    let cameraNote = "";
+    qiblaCompass = startQiblaCompass((heading) => {
+      qiblaGotHeading = true;
+      applyQiblaHeading(heading, schedule.qibla);
+      if (qiblaWatchTimer) {
+        window.clearTimeout(qiblaWatchTimer);
+        qiblaWatchTimer = 0;
       }
-      const turn = (schedule.qibla - heading + 360) % 360;
-      if (needle) needle.style.transform = `rotate(${turn}deg)`;
-      if (readout) readout.textContent = turn < 8 || turn > 352 ? "Facing qiblah" : `Turn ${Math.round(Math.min(turn, 360 - turn))}°`;
-    };
-    window.addEventListener("deviceorientation", qiblaHandler);
+      qiblaHelp(cameraNote || "Hold the phone up and turn until the gold arrow points up. If the arrow drifts, move the phone in a figure-8.");
+    });
+    try {
+      await startQiblaCamera();
+    } catch (error) {
+      cameraNote = `${cameraErrorMessage(error)} Compass still works: turn until the gold arrow points up.`;
+      qiblaHelp(cameraNote);
+    }
+    if (button) button.hidden = true;
+    if (!cameraNote) {
+      qiblaHelp("Hold the phone up and turn until the gold arrow points up. If the arrow drifts, move the phone in a figure-8.");
+    }
+    qiblaWatchTimer = window.setTimeout(() => {
+      if (qiblaGotHeading) return;
+      qiblaHelp("Compass heading is not ready yet. Move the phone in a figure-8, away from metal and magnets.");
+      const readout = document.getElementById("qibla-readout");
+      if (readout) readout.textContent = `${Math.round(schedule.qibla)}° from north`;
+    }, 6000);
   } catch (error) {
-    const help = document.getElementById("qibla-help");
-    if (help) help.textContent = error.message || "Camera or compass is unavailable.";
+    cleanupQibla();
+    qiblaHelp(error.message || "Camera or compass is unavailable.");
   }
 }
 
 function cleanupQibla() {
+  qiblaActive = false;
   if (qiblaStream) {
     qiblaStream.getTracks().forEach((track) => track.stop());
     qiblaStream = null;
   }
-  if (qiblaHandler) {
-    window.removeEventListener("deviceorientation", qiblaHandler);
-    qiblaHandler = null;
+  const video = document.getElementById("qibla-video");
+  if (video) video.srcObject = null;
+  if (qiblaCompass) {
+    qiblaCompass.stop();
+    qiblaCompass = null;
   }
+  if (qiblaWatchTimer) {
+    window.clearTimeout(qiblaWatchTimer);
+    qiblaWatchTimer = 0;
+  }
+  qiblaGotHeading = false;
 }
 
 function openBgDb() {
@@ -1120,7 +1347,7 @@ function tick() {
     el.textContent = formatRemain(remain);
     if (remain < -1000) stale = true;
   });
-  if (stale && Date.now() - lastAutoRender > 5000 && !(parseHash().name === "qibla" && qiblaStream)) {
+  if (stale && Date.now() - lastAutoRender > 5000 && !(parseHash().name === "qibla" && qiblaActive)) {
     lastAutoRender = Date.now();
     render();
   }
@@ -1149,13 +1376,31 @@ async function boot() {
   });
   document.getElementById("stop-athan").addEventListener("click", () => {
     ayahQueue = [];
+    playClipState = null;
+    stopHighlightLoop();
+    clearWordHighlight();
     audio.pause();
     document.getElementById("now-playing").hidden = true;
   });
-  audio.addEventListener("ended", () => {
-    const next = ayahQueue.shift();
-    if (next) playAudio(next.url, next.label);
-    else document.getElementById("now-playing").hidden = true;
+  audio.addEventListener("ended", () => finishPlayback());
+  audio.addEventListener("playing", () => startHighlightLoop());
+  audio.addEventListener("pause", () => stopHighlightLoop());
+  audio.addEventListener("timeupdate", () => {
+    if (!playClipState || audio.paused) return;
+    syncPlaybackHighlight();
+  });
+  audio.addEventListener("error", () => {
+    if (!playClipState?.fallbackUrl) return;
+    const clip = playClipState;
+    const fallbackWord = (clip.fallbackWords || []).find((item) => item.i === clip.wordIndex);
+    playClip({
+      ...clip,
+      url: clip.fallbackUrl,
+      fallbackUrl: "",
+      words: clip.fallbackWords || [],
+      startMs: fallbackWord ? fallbackWord.start : (clip.fallbackStart || 0),
+      endMs: clip.fallbackEnd || clip.endMs,
+    });
   });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
   applyTheme();

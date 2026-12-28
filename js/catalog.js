@@ -284,6 +284,11 @@ export const VOICES = [
   { id: "abdulbasit", title: "Abdulbasit Abdusamad", subtitle: "Egypt · classic Egyptian style" },
 ];
 
+export const RECITERS = [
+  { id: "alafasy", title: "Mishary Alafasy", credit: "Ayah recitation · Quran.com" },
+  { id: "alaa", title: "Alaa Aqeel", credit: "Word by word · Alaa Aqeel" },
+];
+
 export const TRANSLATIONS = [
   { id: "english", title: "English", short: "EN", credit: "Saheeh International" },
   { id: "malay", title: "Malay", short: "MS", credit: "Abdullah Muhammad Basmeih" },

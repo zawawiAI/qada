@@ -1,16 +1,17 @@
-const SHELL = "qada-shell-v20";
+const SHELL = "qada-shell-v27";
 const DATA = "qada-data-v3";
 const PRECACHE = [
   "./",
   "./index.html",
-  "./css/app.css?v=12",
+  "./css/app.css?v=14",
   "./js/theme.js?v=1",
-  "./js/app.js?v=16",
-  "./js/store.js?v=5",
-  "./js/catalog.js?v=8",
-  "./js/prayer.js?v=2",
+  "./js/app.js?v=23",
+  "./js/qibla.js?v=1",
+  "./js/store.js?v=6",
+  "./js/catalog.js?v=9",
+  "./js/prayer.js?v=3",
   "./js/hijri.js",
-  "./js/quran.js?v=8",
+  "./js/quran.js?v=10",
   "./vendor/adhan.js",
   "./manifest.webmanifest",
   "./icons/apple-touch-icon.png?v=2",

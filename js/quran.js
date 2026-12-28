@@ -20,14 +20,15 @@ export async function surahList() {
   });
 }
 
-export async function surahText(number, lang) {
+export async function surahText(number, lang, reciter = "alafasy") {
   const language = LANG[lang] ? lang : "english";
-  return load(`surah.${number}.${language}`, async () => {
+  const voice = reciter === "alaa" ? "alaa" : "alafasy";
+  return load(`surah.${number}.${language}.${voice}`, async () => {
     if (navigator.onLine) {
       try {
         const remote = await Promise.race([
-          loadRemoteSurah(number, LANG[language]),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
+          loadRemoteSurah(number, LANG[language], voice),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), voice === "alaa" ? 8000 : 4000)),
         ]);
         if (remote.length) return remote;
       } catch {
@@ -108,34 +109,119 @@ async function loadLocalSurah(number, language) {
     ar,
     tr: lines[index] || "",
     audio: "",
+    words: [],
   }));
 }
 
-async function loadRemoteSurah(number, resource) {
-  const [text, audio] = await Promise.all([
-    quranFetch(`/verses/by_chapter/${number}?words=false&translations=${resource}&fields=text_uthmani_tajweed&per_page=300`),
-    quranFetch(`/recitations/7/by_chapter/${number}?per_page=300`).catch(() => ({ audio_files: [] })),
+function pad3(value) {
+  return String(value).padStart(3, "0");
+}
+
+function alaaVerseAudio(surah, ayah) {
+  const surahNo = pad3(surah);
+  return `https://cdn.mualim.app/alaa-aql-murattal/${surahNo}/${surahNo}${pad3(ayah)}.opus`;
+}
+
+function alaaSurahAudio(surah) {
+  return `https://media.way2quran.com/alaa-aql/hafs-an-asim/${pad3(surah)}.mp3`;
+}
+
+function safeHttps(url, hosts) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:" && hosts.includes(parsed.hostname)) return parsed.href;
+  } catch {
+    /* Skip unexpected locations. */
+  }
+  return "";
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error("Could not load recitation timings.");
+  return response.json();
+}
+
+function wordsFromTiming(verse) {
+  return (verse?.words || [])
+    .filter((word) => Number(word.wordIndex) > 0 && word.text)
+    .map((word) => ({
+      i: Number(word.wordIndex),
+      text: String(word.text),
+      start: Math.max(0, Number(word.startTime) || 0),
+      end: Math.max(0, Number(word.endTime) || 0),
+    }));
+}
+
+async function loadAlaaTimings(number) {
+  const folder = encodeURIComponent("Alaa Aql (Murattal)");
+  const surah = pad3(number);
+  const base = `https://huggingface.co/datasets/zaibihassan/Quranic-Recitation-Data/resolve/main/${folder}`;
+  const [versePack, surahPack] = await Promise.all([
+    fetchJson(`${base}/Verses/${surah}/${surah}.json`).catch(() => null),
+    fetchJson(`${base}/Full%20Surah/${surah}/${surah}.json`).catch(() => null),
+  ]);
+  const verses = new Map();
+  for (const verse of versePack?.verses || []) {
+    verses.set(Number(verse.verseId), {
+      words: wordsFromTiming(verse),
+      duration: Math.max(0, Number(verse.duration_ms) || 0),
+    });
+  }
+  const surahVerses = new Map();
+  for (const verse of surahPack?.verses || []) {
+    const words = wordsFromTiming(verse);
+    surahVerses.set(Number(verse.verseId), {
+      words,
+      start: words[0]?.start || 0,
+      end: words[words.length - 1]?.end || 0,
+    });
+  }
+  return { verses, surahVerses };
+}
+
+async function loadRemoteSurah(number, resource, reciter) {
+  const wantsWords = reciter === "alaa";
+  const [text, audio, timings] = await Promise.all([
+    quranFetch(`/verses/by_chapter/${number}?words=${wantsWords}&translations=${resource}&fields=text_uthmani_tajweed&word_fields=text_uthmani&per_page=300`),
+    wantsWords ? Promise.resolve({ audio_files: [] }) : quranFetch(`/recitations/7/by_chapter/${number}?per_page=300`).catch(() => ({ audio_files: [] })),
+    wantsWords ? loadAlaaTimings(number) : Promise.resolve(null),
   ]);
   const audioByVerse = new Map();
   for (const file of audio.audio_files || []) {
     const verseNo = Number(String(file.verse_key || "").split(":")[1]);
     if (!verseNo || !file.url) continue;
     const audioUrl = file.url.startsWith("http") ? file.url : `https://verses.quran.com/${file.url}`;
-    try {
-      const parsed = new URL(audioUrl);
-      if (parsed.protocol === "https:" && (parsed.hostname === "verses.quran.com" || parsed.hostname === "audio.qurancdn.com")) {
-        audioByVerse.set(verseNo, parsed.href);
-      }
-    } catch {
-      /* Skip unexpected audio locations. */
-    }
+    const safe = safeHttps(audioUrl, ["verses.quran.com", "audio.qurancdn.com"]);
+    if (safe) audioByVerse.set(verseNo, safe);
   }
-  return (text.verses || []).map((verse) => ({
-    n: verse.verse_number,
-    ar: verse.text_uthmani_tajweed || verse.text_uthmani || "",
-    tr: stripHtml(verse.translations?.[0]?.text || ""),
-    audio: audioByVerse.get(verse.verse_number) || "",
-  }));
+  const surahMp3 = wantsWords ? safeHttps(alaaSurahAudio(number), ["media.way2quran.com"]) : "";
+  return (text.verses || []).map((verse) => {
+    const verseNo = verse.verse_number;
+    const timed = timings?.verses.get(verseNo);
+    const surahTimed = timings?.surahVerses.get(verseNo);
+    const apiWords = (verse.words || [])
+      .filter((word) => word.char_type_name === "word" && word.text_uthmani)
+      .map((word) => ({ i: Number(word.position), text: word.text_uthmani, start: 0, end: 0 }));
+    const words = (timed?.words?.length ? timed.words : apiWords).map((word, index) => ({
+      i: apiWords[index]?.i || word.i || index + 1,
+      text: apiWords[index]?.text || word.text,
+      start: Math.max(0, Number(word.start) || 0),
+      end: Math.max(0, Number(word.end) || 0),
+    }));
+    return {
+      n: verseNo,
+      ar: verse.text_uthmani_tajweed || verse.text_uthmani || "",
+      tr: stripHtml(verse.translations?.[0]?.text || ""),
+      audio: wantsWords ? safeHttps(alaaVerseAudio(number, verseNo), ["cdn.mualim.app"]) : (audioByVerse.get(verseNo) || ""),
+      audioFallback: surahMp3,
+      audioStart: surahTimed?.start || 0,
+      audioEnd: surahTimed?.end || 0,
+      duration: timed?.duration || 0,
+      words,
+      surahWords: surahTimed?.words || [],
+    };
+  });
 }
 
 async function readPack(name) {
