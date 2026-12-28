@@ -1,5 +1,5 @@
 import { CalculationMethod, CalculationParameters, Coordinates, Madhab, PrayerTimes, Qibla } from "../vendor/adhan.js";
-import { CITIES, CITY_TZ, city, countryCode, prayerAuthority } from "./catalog.js?v=8";
+import { CITIES, CITY_TZ, city, countryCode, prayerAuthority } from "./catalog.js?v=9";
 
 const NAMES = {
   fajr: ["Fajr", "الفجر"],

@@ -68,8 +68,8 @@ async function sendFile(pathname, req, res) {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "DENY",
-    "Permissions-Policy": "camera=(self), geolocation=(self), microphone=()",
-    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; media-src 'self' https://verses.quran.com https://audio.qurancdn.com; connect-src 'self' https://api.quran.com https://verses.quran.com https://audio.qurancdn.com https://www.e-solat.gov.my https://photon.komoot.io https://nominatim.openstreetmap.org; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    "Permissions-Policy": "camera=(self), geolocation=(self), microphone=(), accelerometer=(self), gyroscope=(self), magnetometer=(self)",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; media-src 'self' https://verses.quran.com https://audio.qurancdn.com https://cdn.mualim.app https://media.way2quran.com; connect-src 'self' https://api.quran.com https://verses.quran.com https://audio.qurancdn.com https://www.e-solat.gov.my https://photon.komoot.io https://nominatim.openstreetmap.org https://huggingface.co https://cdn.mualim.app https://way2quran.com https://media.way2quran.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   };
   const range = req.headers.range;
   if (range) {
