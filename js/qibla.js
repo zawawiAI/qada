@@ -4,10 +4,18 @@ export function wrapHeading(value) {
   return ((Number(value) % 360) + 360) % 360;
 }
 
-export function screenOrientationAngle() {
-  const angle = window.screen?.orientation?.angle;
-  if (typeof angle === "number" && Number.isFinite(angle)) return angle;
-  if (typeof window.orientation === "number" && Number.isFinite(window.orientation)) return window.orientation;
+export function isAppleTouchDevice(nav = globalThis.navigator) {
+  const ua = nav?.userAgent || "";
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  return nav?.platform === "MacIntel" && Number(nav?.maxTouchPoints) > 1;
+}
+
+export function screenOrientationAngle(nav = globalThis.navigator) {
+  const legacy = window.orientation;
+  const modern = window.screen?.orientation?.angle;
+  if (isAppleTouchDevice(nav) && typeof legacy === "number" && Number.isFinite(legacy)) return legacy;
+  if (typeof modern === "number" && Number.isFinite(modern)) return modern;
+  if (typeof legacy === "number" && Number.isFinite(legacy)) return legacy;
   return 0;
 }
 
@@ -45,15 +53,31 @@ export function tiltCompensatedHeading(alpha, beta, gamma) {
   return wrapHeading(Math.atan2(vx, vy) / DEG);
 }
 
-export function headingFromOrientationEvent(event, absoluteEvent = false) {
-  if (finite(event?.webkitCompassHeading)) {
-    return wrapHeading(event.webkitCompassHeading + screenOrientationAngle());
+export function iosCompassSample(event, nav = globalThis.navigator) {
+  if (!event || !("webkitCompassHeading" in event)) return null;
+  const heading = event.webkitCompassHeading;
+  const accuracy = event.webkitCompassAccuracy;
+  if (!finite(heading) || heading < 0) {
+    return { heading: null, calibrated: false, present: true };
   }
+  if (finite(accuracy) && accuracy < 0) {
+    return { heading: null, calibrated: false, present: true };
+  }
+  return {
+    heading: wrapHeading(heading + screenOrientationAngle(nav)),
+    calibrated: true,
+    present: true,
+  };
+}
+
+export function headingFromOrientationEvent(event, absoluteEvent = false, nav = globalThis.navigator) {
+  const ios = iosCompassSample(event, nav);
+  if (ios) return ios.heading;
   if (!absoluteEvent && event?.absolute !== true) return null;
   const heading = tiltCompensatedHeading(event.alpha, event.beta, event.gamma);
   if (heading == null) return null;
   if (uprightPose(event.beta, event.gamma)) return heading;
-  return wrapHeading(heading + screenOrientationAngle());
+  return wrapHeading(heading + screenOrientationAngle(nav));
 }
 
 function rotateByQuaternion(vector, quaternion) {
@@ -154,9 +178,18 @@ export async function openRearCamera() {
 
 export async function requestCompassPermission() {
   if (typeof DeviceOrientationEvent?.requestPermission === "function") {
-    const permission = await DeviceOrientationEvent.requestPermission(true);
+    let permission;
+    if (isAppleTouchDevice()) {
+      permission = await DeviceOrientationEvent.requestPermission();
+    } else {
+      try {
+        permission = await DeviceOrientationEvent.requestPermission(true);
+      } catch {
+        permission = await DeviceOrientationEvent.requestPermission();
+      }
+    }
     if (permission !== "granted") {
-      throw new Error("Compass permission was denied. Allow compass access, then try again.");
+      throw new Error("Compass permission was denied. Allow Motion & Orientation Access, then try again.");
     }
   }
   if (typeof DeviceMotionEvent?.requestPermission === "function") {
@@ -168,11 +201,12 @@ export async function requestCompassPermission() {
   }
 }
 
-export function startQiblaCompass(onHeading) {
+export function startQiblaCompass(onHeading, options = {}) {
   let stopped = false;
   let gotAbsolute = false;
   let sensor = null;
   let smoothed = null;
+  const onUncalibrated = typeof options.onUncalibrated === "function" ? options.onUncalibrated : null;
 
   const emit = (heading) => {
     if (stopped || !finite(heading)) return;
@@ -188,8 +222,13 @@ export function startQiblaCompass(onHeading) {
   };
 
   const onRelative = (event) => {
-    if (finite(event?.webkitCompassHeading)) {
-      emit(headingFromOrientationEvent(event, false));
+    const ios = iosCompassSample(event);
+    if (ios) {
+      if (ios.heading == null) {
+        onUncalibrated?.();
+        return;
+      }
+      emit(ios.heading);
       return;
     }
     if (gotAbsolute) return;
