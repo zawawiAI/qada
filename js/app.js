@@ -22,7 +22,7 @@ import {
   openRearCamera,
   requestCompassPermission,
   startQiblaCompass,
-} from "./qibla.js?v=1";
+} from "./qibla.js?v=2";
 import { dayKeyFromDate, store } from "./store.js?v=7";
 import { openInstallAssistant, startInstallAssistant } from "./install.js?v=2";
 
@@ -46,6 +46,8 @@ let qiblaCompass = null;
 let qiblaWatchTimer = 0;
 let qiblaGotHeading = false;
 let qiblaActive = false;
+let qiblaStarting = false;
+let qiblaSession = 0;
 let firedKey = "";
 let lastAutoRender = 0;
 let bgUrl = "";
@@ -315,9 +317,11 @@ function pageQibla() {
       <button type="button" class="text-btn" data-action="back">Done</button>
       <h1>Qiblah</h1>
       <div class="dial"><div class="needle" id="qibla-needle"></div></div>
-      <p class="qibla-readout" id="qibla-readout">${esc(bearing)} from north</p>
-      <p class="subtle" id="qibla-help">${schedule ? "Allow camera and compass, then turn until the gold arrow points up." : "Choose a city or allow location in Athan times."}</p>
-      ${schedule ? `<button type="button" class="primary" id="start-qibla" data-action="start-qibla"><span>Start camera and compass</span></button>` : ""}
+      <div class="qibla-controls">
+        <p class="qibla-readout" id="qibla-readout">${esc(bearing)} from north</p>
+        <p class="qibla-help" id="qibla-help">${schedule ? "Allow camera and compass, then turn until the gold arrow points up." : "Choose a city or allow location in Athan times."}</p>
+        ${schedule ? `<button type="button" class="primary" id="start-qibla" data-action="start-qibla"><span>Start camera and compass</span></button>` : ""}
+      </div>
     </div>
   </div>`;
 }
@@ -907,7 +911,7 @@ async function resolvePlace(lat, lon) {
 
 function softRefresh() {
   const name = parseHash().name;
-  if (name === "qibla" && qiblaActive) return;
+  if (name === "qibla" && (qiblaActive || qiblaStarting)) return;
   if (["home", "athan", "mosque", "qibla"].includes(name)) render();
 }
 
@@ -1151,10 +1155,15 @@ function applyQiblaHeading(heading, qibla) {
   if (readout) readout.textContent = turn < 8 || turn > 352 ? "Facing qiblah" : `Turn ${Math.round(Math.min(turn, 360 - turn))}°`;
 }
 
-async function startQiblaCamera() {
+async function startQiblaCamera(session) {
   const video = document.getElementById("qibla-video");
   if (!video) throw new Error("Camera preview is unavailable.");
-  qiblaStream = await openRearCamera();
+  const stream = await openRearCamera();
+  if (session !== qiblaSession) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error("Camera preview is unavailable.");
+  }
+  qiblaStream = stream;
   video.setAttribute("playsinline", "");
   video.setAttribute("webkit-playsinline", "");
   video.muted = true;
@@ -1170,16 +1179,24 @@ async function startQiblaCamera() {
 async function startQibla() {
   const schedule = prayerSchedule(store.settings);
   if (!schedule) return;
-  const button = document.getElementById("start-qibla");
   cleanupQibla();
+  const session = qiblaSession;
+  qiblaStarting = true;
+  const holdMessage = "Hold this device up and turn until the gold arrow points up. If the arrow drifts, move it in a figure-8.";
+  const calibrateMessage = "Compass needs calibration. Move this device in a figure-8, away from metal and magnets.";
   try {
     if (typeof DeviceOrientationEvent === "undefined" && !("AbsoluteOrientationSensor" in window)) {
       throw new Error("Compass is unavailable on this device or browser.");
     }
-    await requestCompassPermission();
-    qiblaActive = true;
-    qiblaGotHeading = false;
+    const permissionPromise = requestCompassPermission();
     let cameraNote = "";
+    const cameraPromise = startQiblaCamera(session).catch((error) => {
+      cameraNote = `${cameraErrorMessage(error)} Compass still works: turn until the gold arrow points up.`;
+    });
+    await permissionPromise;
+    qiblaActive = true;
+    qiblaStarting = false;
+    qiblaGotHeading = false;
     qiblaCompass = startQiblaCompass((heading) => {
       qiblaGotHeading = true;
       applyQiblaHeading(heading, schedule.qibla);
@@ -1187,21 +1204,20 @@ async function startQibla() {
         window.clearTimeout(qiblaWatchTimer);
         qiblaWatchTimer = 0;
       }
-      qiblaHelp(cameraNote || "Hold the phone up and turn until the gold arrow points up. If the arrow drifts, move the phone in a figure-8.");
+      qiblaHelp(cameraNote || holdMessage);
+    }, {
+      onUncalibrated() {
+        if (!qiblaGotHeading) qiblaHelp(calibrateMessage);
+      },
     });
-    try {
-      await startQiblaCamera();
-    } catch (error) {
-      cameraNote = `${cameraErrorMessage(error)} Compass still works: turn until the gold arrow points up.`;
-      qiblaHelp(cameraNote);
-    }
+    await cameraPromise;
+    const button = document.getElementById("start-qibla");
     if (button) button.hidden = true;
-    if (!cameraNote) {
-      qiblaHelp("Hold the phone up and turn until the gold arrow points up. If the arrow drifts, move the phone in a figure-8.");
-    }
+    if (cameraNote) qiblaHelp(cameraNote);
+    else if (!qiblaGotHeading) qiblaHelp(holdMessage);
     qiblaWatchTimer = window.setTimeout(() => {
       if (qiblaGotHeading) return;
-      qiblaHelp("Compass heading is not ready yet. Move the phone in a figure-8, away from metal and magnets.");
+      qiblaHelp(calibrateMessage);
       const readout = document.getElementById("qibla-readout");
       if (readout) readout.textContent = `${Math.round(schedule.qibla)}° from north`;
     }, 6000);
@@ -1212,7 +1228,9 @@ async function startQibla() {
 }
 
 function cleanupQibla() {
+  qiblaSession += 1;
   qiblaActive = false;
+  qiblaStarting = false;
   if (qiblaStream) {
     qiblaStream.getTracks().forEach((track) => track.stop());
     qiblaStream = null;
@@ -1360,7 +1378,7 @@ function tick() {
     el.textContent = formatRemain(remain);
     if (remain < -1000) stale = true;
   });
-  if (stale && Date.now() - lastAutoRender > 5000 && !(parseHash().name === "qibla" && qiblaActive)) {
+  if (stale && Date.now() - lastAutoRender > 5000 && !(parseHash().name === "qibla" && (qiblaActive || qiblaStarting))) {
     lastAutoRender = Date.now();
     render();
   }
