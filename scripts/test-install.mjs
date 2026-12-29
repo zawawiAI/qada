@@ -7,6 +7,7 @@ import {
   safeStorage,
   shouldAutoShow,
   writeInstallState,
+  isQuranReader,
 } from "../js/install.js";
 
 let passed = 0;
@@ -167,6 +168,8 @@ const blocked = safeStorage({
 });
 writeInstallState(blocked, { dismissedUntil: Date.now() + 1000 });
 assert("Blocked localStorage falls back to memory", isCoolingDown(readInstallState(blocked)));
+assert("Quran reader routes are treated as reading views", isQuranReader("#/quran") && isQuranReader("#/quran/2/255"));
+assert("Home is not treated as the Quran reader", !isQuranReader("#/") && !isQuranReader("#/appearance"));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

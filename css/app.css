@@ -432,7 +432,7 @@ button:disabled { cursor: default; }
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
-.ayah { margin-top: 14px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); }
+.ayah { margin-top: 14px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); overflow: visible; scroll-margin-top: 56px; }
 .ayah-ar {
   margin: 0;
   font-family: "MeQuran", "Geeza Pro", serif;

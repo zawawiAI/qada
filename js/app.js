@@ -24,7 +24,7 @@ import {
   startQiblaCompass,
 } from "./qibla.js?v=1";
 import { dayKeyFromDate, store } from "./store.js?v=7";
-import { openInstallAssistant, startInstallAssistant } from "./install.js?v=1";
+import { openInstallAssistant, startInstallAssistant } from "./install.js?v=2";
 
 const ui = {
   menu: false,
