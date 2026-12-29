@@ -632,3 +632,140 @@ html[data-theme="dark"] .tj.iqlab { color: #6fd4ff; -webkit-text-fill-color: #6f
   .side { grid-column: 2; grid-row: 3 / span 2; align-self: start; }
   .scrim { place-items: center; }
 }
+
+.install-root {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: end center;
+  pointer-events: none;
+}
+.install-root[hidden] { display: none; }
+.install-root.open,
+.install-root.closing { pointer-events: auto; }
+.install-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.install-sheet {
+  position: relative;
+  width: min(520px, 100%);
+  max-height: min(86dvh, 760px);
+  overflow: auto;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  border: 1px solid var(--line);
+  border-radius: 24px 24px 0 0;
+  background: var(--canvas);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  transform: translateY(24px);
+  opacity: 0;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+.install-root.open .install-scrim,
+.install-root.open .install-sheet {
+  opacity: 1;
+  transform: none;
+}
+.install-root.closing .install-scrim,
+.install-root.closing .install-sheet {
+  opacity: 0;
+}
+.install-root.closing .install-sheet { transform: translateY(24px); }
+.install-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--sage);
+  font-size: 13px;
+  font-weight: 700;
+}
+.install-brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-right: 56px;
+}
+.install-brand img {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+.install-kicker {
+  margin: 0;
+  color: var(--gold);
+  font-family: var(--serif);
+  font-size: 13px;
+}
+.install-sheet h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.install-sheet p { margin: 12px 0 0; color: color-mix(in srgb, var(--ink) 78%, transparent); }
+.install-steps {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.install-steps li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--card);
+}
+.install-step-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--moss) 14%, transparent);
+  color: var(--moss);
+}
+.install-step-icon svg { width: 22px; height: 22px; }
+.install-steps strong {
+  display: block;
+  font-size: 12px;
+  color: var(--sage);
+}
+.install-actions { display: grid; gap: 8px; margin-top: 16px; }
+.install-actions .primary { margin-top: 0; justify-content: center; }
+.install-later { width: 100%; }
+
+@media (min-width: 760px) {
+  .install-root,
+  .install-root[data-layout="modal"] {
+    place-items: center;
+    padding: 24px;
+  }
+  .install-sheet {
+    border-radius: 24px;
+    padding-bottom: 18px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .install-sheet {
+    width: min(720px, 100%);
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));
+  }
+  .install-sheet h2 { font-size: 18px; }
+  .install-sheet p { margin-top: 8px; }
+  .install-steps { margin-top: 10px; gap: 8px; grid-template-columns: 1fr 1fr; }
+  .install-steps li { padding: 8px; }
+  .install-actions { margin-top: 10px; }
+  .install-actions .primary { padding: 12px 16px; }
+}

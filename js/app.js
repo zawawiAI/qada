@@ -24,6 +24,7 @@ import {
   startQiblaCompass,
 } from "./qibla.js?v=1";
 import { dayKeyFromDate, store } from "./store.js?v=7";
+import { openInstallAssistant, startInstallAssistant } from "./install.js?v=1";
 
 const ui = {
   menu: false,
@@ -507,12 +508,15 @@ function overlays() {
     ["qibla", "Qiblah"],
     ["mosque", "Nearest mosque"],
     ["appearance", "Appearance"],
+    ["install", "Install App"],
     ["background", "Background photo"],
     ["add", "Add days in bulk"],
     ["history", "History"],
   ];
   return `<div class="scrim" data-action="close-menu"><div class="sheet" data-action="stop">
-    ${items.map(([id, label]) => `<button type="button" class="menu-row" data-action="nav" data-id="${id}">${esc(label)}</button>`).join("")}
+    ${items.map(([id, label]) => id === "install"
+      ? `<button type="button" class="menu-row" data-action="install-app">${esc(label)}</button>`
+      : `<button type="button" class="menu-row" data-action="nav" data-id="${id}">${esc(label)}</button>`).join("")}
     <button type="button" class="menu-row" data-action="export">Export backup</button>
     <label class="menu-row">Import backup<input class="hidden" type="file" accept="application/json" data-change="import"></label>
     <button type="button" class="menu-row danger" data-action="ask-reset">Reset all</button>
@@ -707,6 +711,7 @@ function onClick(event) {
   if (action === "back") return dismiss();
   if (action === "nav") return openView(`#/${id}`);
   if (action === "menu") { ui.menu = true; return render(); }
+  if (action === "install-app") { ui.menu = false; render(); openInstallAssistant(); return; }
   if (action === "close-menu") { ui.menu = false; return render(); }
   if (action === "ask-reset") { ui.menu = false; ui.reset = true; return render(); }
   if (action === "close-reset") { ui.reset = false; return render(); }
@@ -1373,6 +1378,7 @@ function lockViewport() {
 }
 
 async function boot() {
+  startInstallAssistant();
   lockViewport();
   if (!location.hash) history.replaceState({ qada: true }, "", "#/");
   app.addEventListener("click", onClick);
