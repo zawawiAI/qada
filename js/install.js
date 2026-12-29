@@ -19,6 +19,7 @@ let engageTimer = 0;
 let busyTimer = 0;
 let lastFocus = null;
 let storage = null;
+let manualPopup = false;
 const listeners = [];
 
 function memoryStorage() {
@@ -232,11 +233,16 @@ function currentPrompt() {
   return promptEvent || globalThis.__qadaInstall?.promptEvent || null;
 }
 
+export function isQuranReader(hash = globalThis.location?.hash || "") {
+  return /^#\/quran(?:\/|$)/.test(hash);
+}
+
 function isBusy() {
   const playing = document.getElementById("now-playing");
   if (playing && !playing.hidden) return true;
   if (document.querySelector(".qibla")) return true;
   if (document.querySelector(".scrim")) return true;
+  if (isQuranReader()) return true;
   const active = document.activeElement;
   if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return true;
   return false;
@@ -331,6 +337,7 @@ function openPopup({ manual = false } = {}) {
   requestAnimationFrame(() => root.classList.add("open"));
   const dialog = root.querySelector(".install-sheet");
   dialog?.focus();
+  manualPopup = manual;
   if (!manual) autoShown = true;
   return true;
 }
@@ -344,6 +351,7 @@ function closePopup({ persist = false, installed = false } = {}) {
     root.hidden = true;
     root.classList.remove("closing");
     root.innerHTML = "";
+    manualPopup = false;
     if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
   };
   window.setTimeout(finish, 180);
@@ -433,6 +441,9 @@ export function startInstallAssistant() {
     closePopup({ installed: true });
   });
   on(document, "keydown", onKey);
+  on(window, "hashchange", () => {
+    if (!manualPopup && root && !root.hidden && isQuranReader()) closePopup({ persist: false });
+  });
   if (!detectPlatform(window).standalone) scheduleAutoShow();
 }
 
